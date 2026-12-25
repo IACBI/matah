@@ -6,6 +6,11 @@ Notable project changes are recorded here. Matah follows the structure of
 
 ## [Unreleased]
 
+### Fixed
+
+- The sound and language buttons scroll with the page instead of covering the
+  player's name on a small phone.
+
 ## [0.3.1] - 2026-12-25
 
 Closes two ways a single client could exhaust the server's memory, and fixes
