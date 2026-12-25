@@ -248,6 +248,10 @@ async function playQuiplash(host, players) {
     }
   }
   await waitForState(host, (state) => state.phase === 'voting', 'quiplash voting');
+  // Both answers have to share a row on a TV, or the second one is off the screen.
+  const [first, second] = await Promise.all([0, 1].map((n) => host.locator(`.vs-card.c${n}`).boundingBox()));
+  assert.ok(first.x + first.width <= second.x, 'the first answer is left of the second');
+  assert.ok(Math.abs(first.y - second.y) < 20, 'both answers are on one row');
   await audit(host, 'quiplash-voting');
   await screenshot(host, 'quiplash-voting-1366x768');
 

@@ -24,6 +24,7 @@ function harness(rounds = 1) {
   const assignments = new Map();
   const scoreboardCalls = [];
   let timeout = null;
+  let phaseSeconds = 0;
   let now = 1_000;
   const ctx = {
     language: 'en',
@@ -33,7 +34,7 @@ function harness(rounds = 1) {
     isAway: (player) => !player.connected,
     getPlayer: (id) => players.find((player) => player.id === id),
     getParticipant: (id) => [...players, ...audience].find((player) => player.id === id),
-    setPhase: (_phase, _seconds, nextTimeout) => { timeout = nextTimeout; },
+    setPhase: (_phase, seconds, nextTimeout) => { phaseSeconds = seconds; timeout = nextTimeout; },
     emit: () => {},
     sendAssignment: (id, assignment) => assignments.set(id, assignment),
     award: (id, points) => { players.find((player) => player.id === id).score += points; },
@@ -56,8 +57,21 @@ function harness(rounds = 1) {
     scoreboardCalls,
     fireTimeout() { assert.ok(timeout); timeout(); },
     elapse(ms) { now += ms; },
+    phaseSeconds: () => phaseSeconds,
   };
 }
+
+test('a full room gets more time to read the results than three players', () => {
+  const secondsFor = (playerCount) => {
+    const h = harness();
+    for (let n = h.players.length + 1; n <= playerCount; n += 1) h.players.push(participant(`p${n}`));
+    h.engine.start();
+    while (!h.engine.serialize().quiplash.lastResults) h.fireTimeout();
+    return h.phaseSeconds();
+  };
+  assert.equal(secondsFor(3), 9);
+  assert.equal(secondsFor(8), 19);
+});
 
 test('assignments survive voting rejoin and mark previously submitted prompts', () => {
   const h = harness();

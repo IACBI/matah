@@ -200,6 +200,8 @@ body::after {
   max-width: 30ch;
   margin: 2px auto 6px;
   font-weight: 500;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ---------- Home ---------- */
@@ -346,6 +348,11 @@ body::after {
   color: var(--gold);
   text-transform: uppercase;
 }
+.code-input::placeholder {
+  /* The label itself, not a code: at the code's size and spacing it is cut off. */
+  font-size: 18px;
+  letter-spacing: 0.1em;
+}
 
 /* ---------- Badges ---------- */
 .badge {
@@ -389,9 +396,12 @@ body::after {
   border: 1.5px solid var(--line-strong);
   border-radius: 12px;
   padding: 9px 12px;
+  min-width: 44px;
+  min-height: 44px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   backdrop-filter: blur(10px);
   transition: transform 0.1s ease, border-color 0.2s ease;
@@ -565,7 +575,26 @@ body::after {
   max-width: 18ch;
   line-height: 1.2;
 }
+.join-address {
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 700;
+  color: var(--ink-dim);
+  overflow-wrap: anywhere;
+}
+.lobby-join,
+.lobby-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+}
 .code-hl {
+  /* Inline, its border would cross the line above once the sentence wraps. */
+  display: inline-block;
+  margin-top: 6px;
   font-family: var(--font-mono);
   color: var(--gold);
   letter-spacing: 0.12em;
@@ -824,6 +853,9 @@ body::after {
   border: 1.5px solid var(--line);
   background: var(--bg-elev);
   color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 .chip.done {
   background: rgba(95, 217, 138, 0.14);
@@ -849,9 +881,22 @@ body::after {
   margin: 12px auto;
   line-height: 1.18;
 }
+/* Player-written text can be one long unbroken string; without this it pushes
+   its card, and the answer beside it, off the screen. */
+.prompt-big,
+.answer-prompt,
+.vs-card,
+.vote-btn,
+.result-prompt,
+.result-answer,
+.trivia-opt {
+  overflow-wrap: anywhere;
+}
+/* Every cell is placed by hand: the "VS" sits in a fixed column, and automatic
+   placement would continue after it and drop the second answer to a new row. */
 .vs-grid {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: stretch;
   gap: 22px;
   width: min(1000px, 100%);
@@ -860,7 +905,7 @@ body::after {
 .vs-grid::before {
   content: "VS";
   font-family: var(--font-display);
-  grid-column: 2;
+  grid-area: 1 / 2;
   align-self: center;
   font-size: 40px;
   font-weight: 800;
@@ -880,10 +925,12 @@ body::after {
   box-shadow: var(--shadow-card);
 }
 .vs-card.c0 {
+  grid-area: 1 / 1;
   border-color: var(--coral);
   transform: rotate(-1deg);
 }
 .vs-card.c1 {
+  grid-area: 1 / 3;
   border-color: var(--teal);
   transform: rotate(1deg);
 }
@@ -913,7 +960,7 @@ body::after {
 }
 .result-answers {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .result-answer {
@@ -933,9 +980,11 @@ body::after {
   margin-bottom: 6px;
 }
 .ra-meta {
+  /* On its own line, or the voters' avatars read as the author's. */
+  display: block;
   font-family: var(--font-body);
-  font-size: 12.5px;
-  color: var(--muted);
+  font-size: 14px;
+  color: var(--ink-dim);
 }
 
 /* ---------- Trivia ---------- */
@@ -946,7 +995,7 @@ body::after {
   margin: 18px 0;
 }
 .trivia-options.host {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   max-width: 840px;
 }
 .trivia-options.player {
@@ -1020,6 +1069,7 @@ button.trivia-opt:active {
 }
 .opt-text {
   flex: 1;
+  min-width: 0;
 }
 .opt-count {
   font-family: var(--font-mono);
@@ -1126,7 +1176,7 @@ button.trivia-opt:active {
   flex-direction: column;
   gap: 16px;
 }
-.player-body h2 {
+.player-body h1:not(.answer-prompt) {
   font-family: var(--font-display);
   font-size: 27px;
   font-weight: 800;
@@ -1151,6 +1201,9 @@ button.trivia-opt:active {
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: -0.01em;
+}
+.answer-prompt.center {
+  flex: none; /* .center grows, which left the prompt floating in a large gap */
 }
 .answer-input {
   min-height: 92px;
@@ -1194,16 +1247,18 @@ button.trivia-opt:active {
   font-weight: 700;
   color: var(--gold);
   line-height: 1;
+  direction: ltr; /* or Arabic moves the plus sign behind the number */
+  unicode-bidi: isolate;
 }
 .verdict-emoji {
   font-size: 84px;
   line-height: 1;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5));
 }
-.result-right h2 {
+.result-right h1 {
   color: var(--ok);
 }
-.result-wrong h2 {
+.result-wrong h1 {
   color: var(--coral);
 }
 
@@ -1442,7 +1497,7 @@ button.trivia-opt:active {
 /* ---------- Final round banner ---------- */
 .final-banner {
   align-self: center;
-  margin-top: 10px;
+  margin: 10px 0 12px;
   font-family: var(--font-display);
   font-weight: 800;
   font-size: clamp(15px, 2.2vw, 20px);
@@ -1544,7 +1599,7 @@ button.trivia-opt:active {
   }
   .player-name {
     min-width: 0;
-    max-width: calc(100% - 48px);
+    max-width: calc(100% - 60px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1560,22 +1615,28 @@ button.trivia-opt:active {
   .room-code-pill {
     max-width: 100%;
   }
+  .home {
+    /* Clear of the fixed sound and language buttons once the form fills the page. */
+    padding-top: 72px;
+  }
   .vs-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .vs-grid::before {
-    grid-column: 1;
+    grid-area: 2 / 1;
     font-size: 30px;
   }
   .vs-card.c0,
   .vs-card.c1 {
+    grid-column: 1;
     transform: none;
   }
-  .result-answers {
-    grid-template-columns: 1fr;
+  .vs-card.c1 {
+    grid-row: 3;
   }
+  .result-answers,
   .trivia-options.host {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .game-card {
     width: 100%;
@@ -1667,8 +1728,8 @@ button.trivia-opt:active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
   border: 1.5px solid var(--line-strong);
   border-radius: 50%;
@@ -1833,9 +1894,14 @@ button.trivia-opt:active {
   min-width: 0;
 }
 .btn.tiny {
+  min-height: 44px;
   padding: 6px 12px;
   font-size: 13px;
   box-shadow: none;
+}
+
+.card .btn.link {
+  min-height: 44px;
 }
 
 /* ---------- Live vote tally (host, quiplash voting) ---------- */
@@ -2006,7 +2072,7 @@ button.trivia-opt:active {
 }
 .pause-banner {
   align-self: center;
-  margin-top: 10px;
+  margin: 10px 0 12px;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -2019,6 +2085,14 @@ button.trivia-opt:active {
   border-radius: 999px;
   padding: 10px 26px;
   box-shadow: var(--shadow-card);
+}
+/* A pause can last; leaving and muting stay reachable through it. */
+.paused-overlay ~ .player-header {
+  position: relative;
+  z-index: 61;
+}
+.screen:has(> .paused-overlay) > .top-bar {
+  z-index: 62;
 }
 .paused-overlay .badge {
   font-size: 18px;
@@ -2252,4 +2326,145 @@ button.bluff-option:active:not(:disabled) {
 .session-total {
   font-weight: 700;
   color: var(--gold);
+}
+
+/* ---------- The host screen on a TV ---------- */
+/* The room watches from the sofa and nobody scrolls, so on a wide screen the
+   layout uses the width, and on a short one it gives up air before content. */
+@media (min-width: 1000px) {
+  .screen.host {
+    padding-block: 18px;
+  }
+  .host-header {
+    padding-inline-end: 160px; /* the fixed sound and language buttons */
+    margin-bottom: 14px;
+  }
+  .prompt-big {
+    max-width: 32ch;
+  }
+  .host-body.lobby {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
+    align-content: center;
+    align-items: center;
+    column-gap: 40px;
+  }
+  .lobby .join-instructions {
+    font-size: clamp(24px, 2.6vw, 42px);
+  }
+  .results-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+    max-width: 1500px;
+    margin: 8px auto;
+  }
+}
+@media (min-width: 1000px) and (max-height: 820px) {
+  .host-header {
+    gap: 8px;
+  }
+  .room-code-pill {
+    padding: 6px 12px;
+    letter-spacing: 0.08em;
+  }
+  .timer {
+    width: 56px;
+    height: 56px;
+    font-size: 26px;
+  }
+  .prompt-big {
+    font-size: 34px;
+    margin: 6px auto;
+  }
+  .phase-title {
+    font-size: 32px;
+    margin-bottom: 4px;
+  }
+  .host-body.center,
+  .lobby-join,
+  .lobby-setup {
+    gap: 10px;
+  }
+  .lobby-players,
+  .lobby-audience,
+  .game-picker,
+  .custom-prompts,
+  .length-picker {
+    margin: 0;
+  }
+  .lobby-players {
+    gap: 8px;
+    min-height: 0;
+  }
+  .lobby-player {
+    font-size: 16px;
+    padding: 7px 12px 7px 16px;
+  }
+  .game-card {
+    padding: 12px 14px;
+    gap: 4px;
+  }
+  .game-svg {
+    width: 40px;
+    height: 40px;
+  }
+  .length-picker {
+    padding: 4px 14px;
+  }
+  .vs-grid {
+    margin-top: 8px;
+  }
+  .bluff-options,
+  .trivia-options {
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .bluff-options.host {
+    max-width: 1180px;
+  }
+  .bluff-option {
+    padding: 9px 14px;
+    font-size: 16px;
+  }
+  .bluff-option.reveal {
+    gap: 3px;
+  }
+  .results-list {
+    gap: 7px;
+  }
+  .result-row {
+    padding: 8px 12px;
+  }
+  .result-prompt {
+    font-size: 15px;
+    margin-bottom: 5px;
+  }
+  .result-answers {
+    gap: 8px;
+  }
+  .result-answer {
+    padding: 7px 10px;
+  }
+  .ra-text {
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+  .result-answer .credit-row {
+    margin: 0;
+  }
+  .result-answer .credit-avatar.avatar-svg {
+    width: 18px;
+    height: 18px;
+  }
+  .scoreboard {
+    gap: 7px;
+    margin: 4px 0 8px;
+  }
+  .score-row {
+    padding: 5px 18px;
+    font-size: 18px;
+  }
+  .score-rank {
+    font-size: 24px;
+  }
 }
