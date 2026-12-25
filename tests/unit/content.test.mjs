@@ -87,6 +87,7 @@ test('no player is ever handed a prompt they have already written for', () => {
     players: () => players,
     connectedPlayers: () => players,
     audience: () => [],
+    isAway: (player) => !player.connected,
     getPlayer: (id) => players.find((p) => p.id === id),
     getParticipant: (id) => players.find((p) => p.id === id),
     setPhase: (_phase, _seconds, next) => { timeout = next; },

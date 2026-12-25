@@ -113,7 +113,7 @@ export class TriviaEngine implements GameEngine {
 
     // Reveal as soon as every connected player has answered; disconnected
     // players are skipped rather than stalling the question until the timer.
-    if (this.ctx.players().every((p) => !p.connected || p.hasSubmitted))
+    if (this.ctx.players().every((p) => this.ctx.isAway(p) || p.hasSubmitted))
       this.reveal();
     return true;
   }
@@ -129,7 +129,7 @@ export class TriviaEngine implements GameEngine {
     if (this.revealed) return;
     // Never fast-forward an abandoned room; the idle sweep will reclaim it.
     if (!this.ctx.players().some((p) => p.connected)) return;
-    if (this.ctx.players().every((p) => !p.connected || p.hasSubmitted))
+    if (this.ctx.players().every((p) => this.ctx.isAway(p) || p.hasSubmitted))
       this.reveal();
   }
 

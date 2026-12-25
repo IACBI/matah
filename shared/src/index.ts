@@ -400,6 +400,8 @@ export const TRIVIA_FINAL_MULTIPLIER = 2;
 //    who timed out is no longer the highest-scoring event in the game.
 //  - Votes for a safety quip count in the denominator, so vote share means
 //    "share of the room" rather than "share of the humans".
+//  - The audience votes as one bloc, so a crowd of spectators cannot outvote
+//    the seated players (see the Quiplash engine for the weights).
 //
 // On top of that every submitted answer earns a flat bonus, so writing
 // something always beats letting the clock run out.

@@ -154,3 +154,29 @@ test('a disconnect after the clocks froze cannot advance the phase past the snap
   assert.equal(after.players.find((p) => p.id === players[2].playerId).connected, true);
   h.dispose();
 });
+
+test('a newcomer to a leaderless room becomes the controller', (t) => {
+  const h = everyoneOfflinePastFailover(t);
+
+  const late = h.room.addPlayer('p4-socket', 'P4', 'fox');
+  const later = h.room.addPlayer('p5-socket', 'P5', 'fox');
+
+  assert.equal(h.room.can(late.playerId, 'start'), true);
+  assert.equal(h.room.can(later.playerId, 'start'), false, 'only one stand-in');
+  h.dispose();
+});
+
+test('a newcomer never outranks a host who is only briefly away', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = makeRoom({ controllerFailoverMs: 10_000 });
+  h.room.addHost('host-socket');
+  h.room.handleDisconnect('host-socket');
+
+  const joined = h.room.addPlayer('p1-socket', 'P1', 'fox');
+  assert.equal(h.room.can(joined.playerId, 'start'), false, 'the failover window is still open');
+
+  h.advance(10_001);
+  t.mock.timers.tick(10_001);
+  assert.equal(h.room.can(joined.playerId, 'start'), true);
+  h.dispose();
+});

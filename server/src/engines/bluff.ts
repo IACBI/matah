@@ -163,7 +163,7 @@ export class BluffEngine implements GameEngine {
     player.hasSubmitted = true;
     this.ctx.emit();
     this.ctx.sendAssignment(playerId, this.assignmentFor(playerId, q));
-    if (this.ctx.players().every((p) => !p.connected || p.hasSubmitted)) {
+    if (this.ctx.players().every((p) => this.ctx.isAway(p) || p.hasSubmitted)) {
       this.beginPicking();
     }
     return null;
@@ -217,7 +217,7 @@ export class BluffEngine implements GameEngine {
     // The reveal names pickers only by display name; the private channel is
     // how a phone knows which option was its own pick.
     this.ctx.sendAssignment(playerId, this.assignmentFor(playerId, q));
-    if (this.ctx.players().every((p) => !p.connected || p.hasVoted)) this.reveal();
+    if (this.ctx.players().every((p) => this.ctx.isAway(p) || p.hasVoted)) this.reveal();
     return true;
   }
 
@@ -336,12 +336,12 @@ export class BluffEngine implements GameEngine {
     if (!this.ctx.players().some((p) => p.connected)) return;
     if (
       this.stage === "writing" &&
-      this.ctx.players().every((p) => !p.connected || p.hasSubmitted)
+      this.ctx.players().every((p) => this.ctx.isAway(p) || p.hasSubmitted)
     ) {
       this.beginPicking();
     } else if (
       this.stage === "picking" &&
-      this.ctx.players().every((p) => !p.connected || p.hasVoted)
+      this.ctx.players().every((p) => this.ctx.isAway(p) || p.hasVoted)
     ) {
       this.reveal();
     }

@@ -136,6 +136,9 @@ export class Room {
   private socketToPlayer = new Map<string, string>(); // the reverse index
   private sessionSecrets = new Map<string, Buffer>();
   private memberExpiry = new Map<string, NodeJS.Timeout>();
+  /** Online when a restart cut them off, and not back yet; see EngineContext.isAway. */
+  private awaitingReturn = new Set<string>();
+  private returnTimer: NodeJS.Timeout | null = null;
 
   private phase: GamePhase = "lobby";
   private phaseId = 0;
@@ -227,7 +230,11 @@ export class Room {
   ): SessionResult {
     const clean =
       sanitizeUserText(name, MAX_NAME_LEN) || FALLBACK_NAMES[this.language];
-    return this.addMember(socketId, clean, avatar, { isAudience });
+    const session = this.addMember(socketId, clean, avatar, { isAudience });
+    // The host may be long gone with nobody left to stand in when this player
+    // arrives; without an election no one could ever start the game.
+    if (this.hostDisconnectedAt !== null) this.electIfLeaderless();
+    return session;
   }
 
   private addMember(
@@ -265,6 +272,7 @@ export class Room {
     const replacedSocketId = this.sockets.get(playerId);
     this.bindSocket(playerId, socketId);
     player.connected = true;
+    this.awaitingReturn.delete(playerId);
     this.clearMemberExpiry(playerId);
     if (player.isHost) this.onHostConnected();
     else this.electIfLeaderless();
@@ -289,6 +297,7 @@ export class Room {
     const player = this.players.get(playerId);
     if (!player) return null;
     player.connected = true;
+    this.awaitingReturn.delete(playerId);
     this.clearMemberExpiry(playerId);
     if (player.isHost) this.onHostConnected();
     else this.electIfLeaderless();
@@ -484,8 +493,12 @@ export class Room {
     this.unbindPlayer(playerId);
     this.sessionSecrets.delete(playerId);
     this.benched.delete(playerId);
+    this.awaitingReturn.delete(playerId);
     const wasPaused = this.isPaused();
     if (!player.isHost) this.engine?.handlePlayerRemoved?.(playerId);
+    // The re-check that triggers may have armed an engine timer, which would
+    // spin against the frozen clock until the host resumes.
+    if (this.isPaused()) this.engine?.pause?.();
     if (player.isHost) {
       this.beginControllerFailover();
     } else if (this.controllerPlayerId === playerId) {
@@ -580,8 +593,8 @@ export class Room {
 
   /**
    * The failover timer elects once and gives up when nobody is online yet, so
-   * a player who reconnects afterwards has to trigger the election themselves
-   * or the room has no one able to advance it.
+   * a player who joins or reconnects afterwards has to trigger the election
+   * themselves or the room has no one able to advance it.
    */
   private electIfLeaderless(): void {
     if (!this.hostConnected() && this.controllerPlayerId === null) this.electController();
@@ -945,6 +958,7 @@ export class Room {
       language: this.language,
       players: () => this.realPlayers,
       connectedPlayers: () => this.connectedRealPlayers,
+      isAway: (player) => !player.connected && !this.awaitingReturn.has(player.id),
       audience: () => this.audiencePlayers,
       getPlayer: (id) => {
         const player = this.players.get(id);
@@ -1190,6 +1204,7 @@ export class Room {
     const room = new Room(snapshot.code, snapshot.language, broadcast, sendAssignment, options);
     for (const player of snapshot.players) {
       room.players.set(player.id, { ...player, connected: false });
+      if (player.connected && !player.isHost) room.awaitingReturn.add(player.id);
     }
     for (const [id, hex] of snapshot.sessionSecrets) {
       // timingSafeEqual throws on a length mismatch, and rejoin compares against
@@ -1247,9 +1262,25 @@ export class Room {
     }
 
     for (const playerId of room.players.keys()) room.scheduleMemberExpiry(playerId);
+    room.returnTimer = setTimeout(() => room.stopAwaitingReturns(), room.restoreGraceMs);
+    room.returnTimer.unref();
     room.beginControllerFailover();
     room.touch();
     return room;
+  }
+
+  /** Whoever has not come back by now counts as gone, like after any other drop. */
+  private stopAwaitingReturns(): void {
+    this.returnTimer = null;
+    if (this.awaitingReturn.size === 0) return;
+    this.awaitingReturn.clear();
+    // A paused game must not advance; resume() re-checks instead.
+    if (!this.isPaused()) this.engine?.handlePlayerDisconnect?.();
+  }
+
+  private clearReturnTimer(): void {
+    if (this.returnTimer) clearTimeout(this.returnTimer);
+    this.returnTimer = null;
   }
 
   /**
@@ -1263,6 +1294,7 @@ export class Room {
     if (this.timerHandle) clearTimeout(this.timerHandle);
     this.timerHandle = null;
     this.engine?.pause?.();
+    this.clearReturnTimer();
     for (const handle of this.memberExpiry.values()) clearTimeout(handle);
     this.memberExpiry.clear();
     if (this.controllerTimer) clearTimeout(this.controllerTimer);
@@ -1274,6 +1306,7 @@ export class Room {
     this.engine?.dispose();
     this.broadcastPending = false;
     this.phaseBumpPending = false;
+    this.clearReturnTimer();
     for (const handle of this.memberExpiry.values()) clearTimeout(handle);
     this.memberExpiry.clear();
     if (this.controllerTimer) clearTimeout(this.controllerTimer);

@@ -78,18 +78,29 @@ every player in it.
    the member immediately. An expired lease removes the member's answers and
    votes before releasing capacity.
 5. A disconnected host gets a 10-second grace period. If necessary, the first
-   connected active player in deterministic join order becomes controller once the grace period has lapsed (if nobody is online by then, the first player to reconnect takes it); host
-   authority is restored when the host resumes. The controller does not inherit
-   every host power — see "Control authority" below.
+   connected active player in deterministic join order becomes controller once
+   the grace period has lapsed (if nobody is online by then, the first player to
+   reconnect or join takes it); host authority is restored when the host resumes.
+   The controller does not inherit every host power — see "Control authority"
+   below.
 6. Empty and idle rooms are disposed, including their engine timers. A room is
    reclaimed once everyone has disconnected and stayed quiet past a short
    abandoned-idle threshold, or once it has been silent past a longer hard
    limit regardless of connection state — so one forgotten browser tab cannot
-   pin a room slot forever.
+   pin a room slot forever. Screens still open on it get `room:closed` and
+   return to the home page.
+7. After a restart everyone starts out offline. A phase that ends early once
+   every connected player has acted keeps waiting for the players who were
+   online when the snapshot was taken, until they are back or the same grace
+   period the clock gets has run out. Otherwise the first phone to reconnect
+   would end the round for everyone else.
 
-Socket.IO connection-state recovery can restore a transport, but application
-authorization still comes from the current socket-to-player binding. Gameplay
-handlers resolve that binding on every command.
+Socket.IO connection-state recovery can restore a transport for 30 seconds, but
+application authorization still comes from the current socket-to-player binding.
+Gameplay handlers resolve that binding on every command, and a recovered socket
+whose player was removed in the meantime is taken out of the room channel. The
+window is short because the adapter keeps every broadcast in memory for its
+whole length; a longer absence reattaches with the resume token instead.
 
 State broadcasts are coalesced onto a microtask rather than sent inline with
 every mutation. `Room.emit()` marks a broadcast pending and schedules
@@ -197,9 +208,18 @@ away — so `MATAH_RL_CONNECTIONS_PER_IP` is each address's share of it. Live
 sessions are counted at the engine.io layer rather than on `io.on("connection")`,
 so a handshake that never sends a CONNECT frame still costs its address the
 socket it is holding. `MATAH_RL_MAX_CONNECTIONS` sits above what a full
-registry implies (500 rooms of up to 8 players, 20 audience and a host) and far
-below the heap the process has, so reaching it is a refusal rather than a
-crash.
+registry of seated games implies (500 rooms of 8 players and a host, 4,500
+sessions) and far below the heap the process has, so reaching it is a refusal
+rather than a crash. It does not cover a full audience in every room as well,
+which would take 14,500; raise it, along with the memory, if you expect that.
+
+Two more limits keep those counts honest. A session carries exactly one
+Socket.IO connection: engine.io lets a client pack thousands of CONNECT packets
+into one request, each of which would build a socket that no ceiling above ever
+sees, so a repeated CONNECT closes the session. And a session with more than 256
+unread packets is dropped within five seconds, because a client that answers
+pings but never reads would otherwise have every broadcast queued for it without
+end.
 
 In front of all of those sits one HTTP limiter of 120 requests per IP per
 minute, covering the health endpoint and the SPA shell. It deliberately does
@@ -228,7 +248,8 @@ operational tuning as the limits above.
   one exception is a zero-width joiner or non-joiner between two characters it
   can join, which is kept: emoji sequences (👩‍💻, 🏳️‍🌈) and Persian or Indic
   words depend on it. A joiner with nothing on either side is dropped like any
-  other invisible character.
+  other invisible character. Text left without a single visible character —
+  only fillers, variation selectors or blank Braille — counts as empty.
 - Quiplash vote payloads expose random answer IDs and text only, in an order
   shuffled once per matchup so that neither submission order nor the canned
   safety quips sitting last identifies an author. Round pairings are shuffled
@@ -355,9 +376,9 @@ submit bonus, so answering always beats waiting out the clock.
 
 ### Per-author prompt freshness
 
-Each language's prompt pool is smaller than a long game consumes — eight
-players over five rounds need forty prompts, and no language has that many —
-so prompts repeat within a game. `pickPromptsForSlots` (in
+Eight players over five rounds use forty prompts, which is every built-in
+prompt a language has, and a rematch needs more, so prompts come round again.
+`pickPromptsForSlots` (in
 `server/src/content/prompts.ts`) makes the repeat rule per author rather than
 per room: a prompt may come up again as long as neither of its two new
 authors has written for it before in this game. What stings is being asked
