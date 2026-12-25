@@ -6,6 +6,12 @@ Notable project changes are recorded here. Matah follows the structure of
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+Closes two ways a single client could exhaust the server's memory, and fixes
+reconnecting, the TV and phone screens, and wording in many languages. Updating
+is recommended for every public server; no configuration changes are needed.
+
 ### Security
 
 - One request could open thousands of Socket.IO sockets on a single connection,
@@ -354,7 +360,8 @@ shared address.
   interface/content languages.
 - Render, Docker, and GitHub Actions configurations.
 
-[Unreleased]: https://github.com/IACBI/matah/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/IACBI/matah/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/IACBI/matah/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/IACBI/matah/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/IACBI/matah/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/IACBI/matah/compare/ec2fcf5cde7ea624025e6f3f7d0936d545d39b09...v0.2.0
