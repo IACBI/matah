@@ -25,8 +25,8 @@ export default defineConfig({
       reporter: ['text', 'json-summary'],
       // Set from a measured run; raise as suites land, never lower to pass.
       thresholds: {
-        lines: 62,
-        branches: 70,
+        lines: 85,
+        branches: 80,
       },
     },
   },

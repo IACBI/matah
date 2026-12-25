@@ -65,8 +65,13 @@ async function runScript(script) {
       env: { ...process.env, TEST_URL: url },
       stdio: 'inherit',
     });
-    const exitCode = await waitForExit(testProcess, 180_000);
-    if (exitCode !== 0) throw new Error(`${script} exited with ${exitCode}`);
+    try {
+      const exitCode = await waitForExit(testProcess, 180_000);
+      if (exitCode !== 0) throw new Error(`${script} exited with ${exitCode}`);
+    } finally {
+      // A no-op unless it hung, in which case it would keep the suite alive.
+      testProcess.kill('SIGKILL');
+    }
   } finally {
     server.kill('SIGTERM');
     try {

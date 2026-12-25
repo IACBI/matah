@@ -3,9 +3,8 @@ import { createServer } from 'node:net';
 /**
  * Ask the OS for a free TCP port on the loopback interface.
  *
- * The probe has to close before the caller can bind, so another process can
- * always steal the port in between. Callers pass their own bind attempt as
- * `tryBind` and we retry on EADDRINUSE instead of failing the whole suite.
+ * The probe has to close before the caller can bind, so another process could
+ * in theory take the port in between.
  */
 export function probePort() {
   return new Promise((resolve, reject) => {
