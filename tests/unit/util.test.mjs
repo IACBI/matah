@@ -11,6 +11,7 @@ import {
   digestSecret,
   forwardedClient,
   safeIdentifier,
+  sampleAvoiding,
   sanitizeUserText,
 } from '../../server/src/util.ts';
 
@@ -185,4 +186,33 @@ test('BoundedWindowRateLimiter enforces an exact limit and resets at the window'
   assert.equal(limiter.take('ip'), false);
   clock.advance(1);
   assert.equal(limiter.take('ip'), true);
+});
+
+test('sanitizeUserText refuses text that would show up as nothing at all', () => {
+  const blanks = {
+    'Hangul filler': '\u3164',
+    'halfwidth Hangul filler': '\uFFA0',
+    'Hangul jamo fillers': '\u115F\u1160',
+    'empty Braille cell': '\u2800\u2800',
+    'a lone variation selector': '\uFE0F',
+    'combining grapheme joiner': '\u034F',
+    'a lone surrogate': '\uD83D',
+  };
+  for (const [label, text] of Object.entries(blanks)) {
+    assert.equal(sanitizeUserText(text, 16), '', label);
+  }
+  for (const text of ['Ayşe', '\u2764\uFE0F', '1\uFE0F\u20E3', '...', '∞', '٣', '한']) {
+    assert.equal(sanitizeUserText(text, 16), text.normalize('NFC'));
+  }
+});
+
+test('sampleAvoiding uses every fresh item before it repeats one', () => {
+  const pool = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const seen = new Set(['a', 'b', 'c', 'd', 'e']);
+  for (let run = 0; run < 50; run += 1) {
+    const picked = sampleAvoiding(pool, 5, seen, (item) => item);
+    assert.equal(new Set(picked).size, 5, 'no duplicates');
+    for (const fresh of ['f', 'g', 'h']) assert.ok(picked.includes(fresh), `${fresh} was left out`);
+  }
+  assert.equal(sampleAvoiding(pool, 20, seen, (item) => item).length, pool.length);
 });

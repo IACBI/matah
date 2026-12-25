@@ -15,8 +15,8 @@ export function sample<T>(pool: readonly T[], count: number): T[] {
 /**
  * Pick `count` items, preferring ones not in `excluded`.
  *
- * Content pools are finite, so once the fresh items run out this falls back to
- * the whole pool rather than returning fewer items than asked for.
+ * Content pools are finite, so once every fresh item is in, the rest is made up
+ * from excluded ones rather than returning fewer items than asked for.
  */
 export function sampleAvoiding<T>(
   pool: readonly T[],
@@ -25,11 +25,9 @@ export function sampleAvoiding<T>(
   keyOf: (item: T) => string
 ): T[] {
   const fresh = pool.filter((item) => !excluded.has(keyOf(item)));
-  const candidates =
-    fresh.length >= count
-      ? fresh
-      : [...fresh, ...pool.filter((item) => excluded.has(keyOf(item)))];
-  return sample(candidates, count);
+  if (fresh.length >= count) return sample(fresh, count);
+  const repeats = pool.filter((item) => excluded.has(keyOf(item)));
+  return sample([...fresh, ...sample(repeats, count - fresh.length)], count);
 }
 
 const JOINABLE = String.raw`[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\p{Emoji_Modifier}]`;
@@ -47,7 +45,19 @@ const INVISIBLE = new RegExp(
   "gu"
 );
 
-/** Normalizes one-line user text and limits Unicode code points, not UTF-16 units. */
+/**
+ * A character that shows up on screen. Some letters and symbols are blank by
+ * design (Hangul fillers, the empty Braille cell) and variation selectors or
+ * lone surrogates draw nothing by themselves, yet none of them is a control or
+ * format character. Text without a single visible character is refused whole;
+ * inside other text they stay, because emoji need their variation selectors.
+ */
+const VISIBLE = /[^\p{Default_Ignorable_Code_Point}\p{Z}\p{C}\u2800]/u;
+
+/**
+ * Normalizes one-line user text and limits Unicode code points, not UTF-16
+ * units. Text nobody could see comes back empty.
+ */
 export function sanitizeUserText(raw: unknown, maxCodePoints: number): string {
   if (typeof raw !== "string") return "";
   const normalized = raw
@@ -56,10 +66,11 @@ export function sanitizeUserText(raw: unknown, maxCodePoints: number): string {
     .replace(/\s+/gu, " ")
     .trim();
   // Cutting a sequence short can strand a joiner that used to have a neighbour.
-  return Array.from(normalized)
+  const text = Array.from(normalized)
     .slice(0, maxCodePoints)
     .join("")
     .replace(/[\u200C\u200D]+$/u, "");
+  return VISIBLE.test(text) ? text : "";
 }
 
 /**

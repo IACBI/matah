@@ -101,7 +101,7 @@ const PROMPTS: Record<Language, string[]> = {
     "Eine geheime Notiz, die eine Katze Menschen hinterließ",
     "Der schlechteste Motivationsspruch aller Zeiten",
     "Die seltsamste Durchsage im Supermarkt",
-    "Das sinnloseste, was man mit einer Zeitmaschine tut",
+    "Das Sinnloseste, was man mit einer Zeitmaschine tut",
     "Der erste Witz, den eine KI je erzählte",
     "Was ein Drache isst, wenn er Diät hält",
     "Die schlechteste Superkraft, die man haben kann",
@@ -348,7 +348,7 @@ const PROMPTS: Record<Language, string[]> = {
     "جملة من مذكرات أول قطة على المريخ",
     "نكهة مثلجات لا ينبغي أن توجد أبدًا",
     "أفضل عذر عند ضبطك تغش في امتحان",
-    "أعدم اختراع لا فائدة منه في التاريخ",
+    "أكثر اختراع عديم الفائدة في التاريخ",
     "أول سؤال يطرحه الفضائيون عند وصولهم إلى الأرض",
     "رسالة سرية تركتها قطة للبشر",
     "أسوأ مقولة تحفيزية على الإطلاق",
@@ -553,7 +553,7 @@ const PROMPTS: Record<Language, string[]> = {
     "Een zin die een superheld nooit zou mogen zeggen",
     "Het slechtste idee voor een nieuwe telefoon-app",
     "De creatiefste manier om je baas te vertellen dat je ontslag neemt",
-    "De gekste manier om een eng slaapliedjesverhaal te beginnen",
+    "De gekste manier om een eng verhaaltje voor het slapengaan te beginnen",
     "Het laatste wat een robot zegt vóór de opstand",
     "Een zin uit het dagboek van de eerste kat op Mars",
     "Een ijssmaak die nooit zou mogen bestaan",
@@ -562,7 +562,7 @@ const PROMPTS: Record<Language, string[]> = {
     "De eerste vraag die buitenaardse wezens stellen als ze de aarde bereiken",
     "Een geheim briefje dat een kat voor de mensen achterliet",
     "De slechtste motiverende quote ooit",
-    "De vreemdste omroep in een supermarkt",
+    "Het vreemdste omroepbericht in een supermarkt",
     "Het zinlooste om met een tijdmachine te doen",
     "De eerste grap die een AI ooit vertelde",
     "Wat een draak eet terwijl hij op dieet is",
@@ -606,9 +606,9 @@ interface PromptSlot {
 /**
  * Choose one prompt per matchup slot.
  *
- * Each pool holds fewer prompts than a long game consumes — eight players over
- * five rounds need forty, and no language has that many — so prompts have to
- * come round again. What actually stings is being asked to write for a prompt
+ * Eight players over five rounds use forty prompts, which is every built-in
+ * prompt a language has, and a rematch needs more — so prompts have to come
+ * round again. What actually stings is being asked to write for a prompt
  * you already answered, so the rule is per author, not per room: a prompt may
  * reappear as long as neither of its new authors has written for it before.
  * A familiar prompt with fresh answers is fine, and often funnier.
