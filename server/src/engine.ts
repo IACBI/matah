@@ -25,6 +25,12 @@ export interface EngineContext {
    * publishes a canned safety quip under their name.
    */
   connectedPlayers(): Player[];
+  /**
+   * Offline and not worth waiting for. Someone a server restart cut off is
+   * given a moment to return first; the "everyone done?" checks ask this rather
+   * than `connected`, or the first phone back would finish the phase alone.
+   */
+  isAway(player: Player): boolean;
   /** Audience members (may vote in quiplash, never answer). */
   audience(): Player[];
   getPlayer(id: string): Player | undefined;

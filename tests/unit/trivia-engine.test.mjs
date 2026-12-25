@@ -28,6 +28,7 @@ function harness(questionCount = 3) {
     language: 'en',
     players: () => players,
     audience: () => [],
+    isAway: (player) => !player.connected,
     getPlayer: (id) => players.find((p) => p.id === id),
     getParticipant: (id) => players.find((p) => p.id === id),
     setPhase: (nextPhase, _seconds, nextTimeout) => {

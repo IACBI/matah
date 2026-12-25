@@ -6,6 +6,42 @@ Notable project changes are recorded here. Matah follows the structure of
 
 ## [Unreleased]
 
+### Security
+
+- One request could open thousands of Socket.IO sockets on a single connection,
+  past every connection limit, until the server ran out of memory. A connection
+  now carries exactly one socket and a second one closes it.
+- A client that kept its connection alive without ever reading had every
+  broadcast queued for it without bound. Such a connection is now dropped.
+- A player who was kicked, or whose session was taken over, while briefly
+  offline no longer keeps receiving the room's updates after reconnecting.
+- A Redis server that does not support `AUTH` quotes the password in its error
+  message; that text no longer reaches the log.
+- Updated every dependency with an open advisory.
+
+### Fixed
+
+- After a server restart, the first phone to reconnect no longer ends the
+  round for everyone who is still on the way back.
+- A player who joins after the host has left for good can take over the room
+  instead of waiting in a lobby nobody can start.
+- Quiplash moves on when the only player who still had to vote drops out.
+- Removing a player while the game is paused no longer restarts a timer behind
+  the pause.
+- A room closed for inactivity sends its open screens back to the home page
+  instead of leaving them with buttons that do nothing.
+- Names and answers made only of blank characters are refused.
+- When a content pool runs low, unused prompts are all played before any is
+  repeated.
+- The trivia question about the number of continents is gone, since the right
+  answer depends on where you went to school. Wording fixes in the German, Dutch
+  and Arabic prompts.
+
+### Changed
+
+- A dropped connection is replayed for 30 seconds instead of 120, which lowers
+  memory use; after that the client rejoins with its session as before.
+
 ## [0.3.0] - 2026-10-22
 
 Security hardening of room admission and Quiplash voting, plus the fixes

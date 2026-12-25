@@ -23,6 +23,7 @@ function harness({ playerCount = 3, audienceCount = 2, rounds = 1 } = {}) {
     players: () => players,
     connectedPlayers: () => players.filter((p) => p.connected),
     audience: () => audience,
+    isAway: (player) => !player.connected,
     getPlayer: (id) => players.find((p) => p.id === id),
     getParticipant: (id) => everyone.find((p) => p.id === id),
     setPhase: (_phase, _seconds, next) => { timeout = next; },

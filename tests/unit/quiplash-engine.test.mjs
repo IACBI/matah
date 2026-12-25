@@ -30,6 +30,7 @@ function harness(rounds = 1) {
     players: () => players,
     connectedPlayers: () => players.filter((player) => player.connected),
     audience: () => audience,
+    isAway: (player) => !player.connected,
     getPlayer: (id) => players.find((player) => player.id === id),
     getParticipant: (id) => [...players, ...audience].find((player) => player.id === id),
     setPhase: (_phase, _seconds, nextTimeout) => { timeout = nextTimeout; },
@@ -295,4 +296,38 @@ test('a restored results hold keeps a working handler with a fresh wait allowanc
   assert.deepEqual(h.scoreboardCalls, []);
   handler();
   assert.deepEqual(h.scoreboardCalls, [15]);
+});
+
+/** Answer everything and open voting with the audience offline, as in a room of three. */
+function votingWithOneVoter() {
+  const h = harness();
+  h.audience.forEach((member) => { member.connected = false; });
+  h.engine.start();
+  for (const player of h.players) {
+    for (const prompt of h.assignments.get(player.id).prompts) {
+      h.engine.handleAnswer(player.id, prompt.matchupId, `${player.id} answer`);
+    }
+  }
+  const view = h.engine.serialize().quiplash;
+  const matchup = view.activeMatchup;
+  const authored = (player) =>
+    h.assignments.get(player.id).prompts.some((prompt) => prompt.matchupId === matchup.id);
+  return { h, matchup, voter: h.players.find((player) => !authored(player)) };
+}
+
+test('the only voter dropping after their vote does not hold the matchup open', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  assert.equal(h.engine.handleVote(voter.id, matchup.id, matchup.answers[0].answerId), true);
+  h.elapse(5_000);
+  voter.connected = false;
+  h.engine.handlePlayerDisconnect();
+  assert.notEqual(h.engine.serialize().quiplash.activeMatchup?.id, matchup.id);
+});
+
+test('the only voter dropping before voting leaves them the timer to come back', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  h.elapse(5_000);
+  voter.connected = false;
+  h.engine.handlePlayerDisconnect();
+  assert.equal(h.engine.serialize().quiplash.activeMatchup?.id, matchup.id);
 });

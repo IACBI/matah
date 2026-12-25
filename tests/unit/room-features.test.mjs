@@ -446,3 +446,53 @@ test('the pack survives a restart, and a snapshot from before packs existed stil
   old.dispose();
   h.dispose();
 });
+
+/** A trivia game saved with everyone online, rebuilt as after a restart. */
+async function restoredTrivia(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = seated(3);
+  h.room.start('trivia', 3);
+  await h.state();
+  const states = [];
+  const restored = Room.fromSnapshot(
+    JSON.parse(JSON.stringify(h.room.toSnapshot())),
+    (state) => states.push(state),
+    () => {},
+    { restoreGraceMs: 10_000 },
+  );
+  restored.rejoin(h.players[0].resumeToken, 'p1-back');
+  restored.emit();
+  await Promise.resolve();
+  const { question } = states.at(-1).trivia;
+  const phase = async () => {
+    await Promise.resolve();
+    return states.at(-1).phase;
+  };
+  return { h, restored, question, phase, dispose() { restored.dispose(); h.dispose(); } };
+}
+
+test('after a restart the first player back does not finish the phase alone', async (t) => {
+  const r = await restoredTrivia(t);
+  const [first, second, third] = r.h.players;
+
+  assert.equal(r.restored.submitTriviaAnswer(first.playerId, r.question.id, 0), true);
+  assert.equal(await r.phase(), 'answering', 'the others are still reconnecting');
+
+  r.restored.rejoin(second.resumeToken, 'p2-back');
+  r.restored.rejoin(third.resumeToken, 'p3-back');
+  assert.equal(r.restored.submitTriviaAnswer(second.playerId, r.question.id, 0), true);
+  assert.equal(await r.phase(), 'answering');
+  assert.equal(r.restored.submitTriviaAnswer(third.playerId, r.question.id, 0), true);
+  assert.equal(await r.phase(), 'results', 'everyone is back and done');
+  r.dispose();
+});
+
+test('players who never come back after a restart stop holding the phase', async (t) => {
+  const r = await restoredTrivia(t);
+  r.restored.submitTriviaAnswer(r.h.players[0].playerId, r.question.id, 0);
+  assert.equal(await r.phase(), 'answering');
+
+  t.mock.timers.tick(10_000);
+  assert.equal(await r.phase(), 'results');
+  r.dispose();
+});

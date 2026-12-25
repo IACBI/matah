@@ -260,7 +260,7 @@ export class QuiplashEngine implements GameEngine {
       .players()
       .every(
         (p) =>
-          !p.connected ||
+          this.ctx.isAway(p) ||
           p.hasSubmitted ||
           (this.assignedCount.get(p.id) ?? 0) === 0
       );
@@ -357,7 +357,7 @@ export class QuiplashEngine implements GameEngine {
 
   private eligibleVoters(authors: string[]) {
     return [...this.ctx.players(), ...this.ctx.audience()].filter(
-      (p) => p.connected && !authors.includes(p.id)
+      (p) => !this.ctx.isAway(p) && !authors.includes(p.id)
     );
   }
 
@@ -367,7 +367,11 @@ export class QuiplashEngine implements GameEngine {
     const eligible = this.eligibleVoters(authors).filter((p) =>
       this.eligibleVoterIds.has(p.id)
     );
-    if (eligible.length === 0 || !eligible.every((p) => p.hasVoted)) return;
+    if (!eligible.every((p) => p.hasVoted)) return;
+    // With three players a matchup has a single voter. If they vote and then
+    // drop, everyone who could vote has; if they drop first, hold the timer.
+    const votes = this.matchups[this.currentMatchupIndex]?.votes ?? {};
+    if (eligible.length === 0 && Object.keys(votes).length === 0) return;
     const remainingMs =
       MIN_VOTE_DISPLAY_SECONDS * 1000 - (this.ctx.now() - this.votingStartedAt);
     if (remainingMs <= 0) {
