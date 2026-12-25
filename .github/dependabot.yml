@@ -30,6 +30,13 @@ updates:
         update-types:
           - version-update:semver-major
     groups:
+      # Every other group only covers version updates. Without this one each
+      # advisory gets a PR of its own, and none of them can pass the audit step
+      # while the others are still open.
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       production-dependencies:
         dependency-type: production
         update-types:
@@ -86,8 +93,8 @@ updates:
     ignore:
       # The image, CI (node-version) and render.yaml (NODE_VERSION) have to sit
       # on one Node line; an image-only jump made the container run a different
-      # major than the deployment it stands in for (5bc7a56, #34). Move all
-      # three together and drop this — 26 becomes LTS in October 2026.
+      # major than the deployment it stands in for (5bc7a56, #34). Node 24 is
+      # supported until April 2028; move all three to 26 together and drop this.
       - dependency-name: "node"
         update-types:
           - version-update:semver-major
