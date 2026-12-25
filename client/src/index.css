@@ -380,7 +380,8 @@ body::after {
 
 /* ---------- Top bar: language + sound ---------- */
 .top-bar {
-  position: fixed;
+  /* Scrolls away with the header; pinned, it covered the player's name. */
+  position: absolute;
   top: max(14px, env(safe-area-inset-top));
   inset-inline-end: max(14px, env(safe-area-inset-right));
   display: flex;
@@ -1616,7 +1617,7 @@ button.trivia-opt:active {
     max-width: 100%;
   }
   .home {
-    /* Clear of the fixed sound and language buttons once the form fills the page. */
+    /* Clear of the sound and language buttons once the form fills the page. */
     padding-top: 72px;
   }
   .vs-grid {
@@ -2336,7 +2337,7 @@ button.bluff-option:active:not(:disabled) {
     padding-block: 18px;
   }
   .host-header {
-    padding-inline-end: 160px; /* the fixed sound and language buttons */
+    padding-inline-end: 160px; /* the sound and language buttons */
     margin-bottom: 14px;
   }
   .prompt-big {

@@ -222,6 +222,28 @@ async function playTrivia(host, players) {
   await screenshot(host, 'scoreboard-1366x768');
 }
 
+async function checkScrolledHeader(page) {
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { wanted, scrolled, overlaps } = await page.evaluate(() => {
+    const name = document.querySelector('.player-name');
+    const controls = [...document.querySelectorAll('.top-bar > *')];
+    // Bring the name to where the controls sit on an unscrolled page.
+    const distance = Math.round(name.getBoundingClientRect().top - controls[0].getBoundingClientRect().top);
+    window.scrollTo(0, distance);
+    const text = name.getBoundingClientRect();
+    const covering = controls.filter((control) => {
+      const box = control.getBoundingClientRect();
+      return box.left < text.right && box.right > text.left && box.top < text.bottom && box.bottom > text.top;
+    });
+    return { wanted: distance, scrolled: Math.round(window.scrollY), overlaps: covering.length };
+  });
+  assert.ok(wanted > 0 && scrolled === wanted, 'a small phone can scroll the name up to the controls');
+  assert.equal(overlaps, 0, 'the sound and language buttons cover the player name');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize(original);
+}
+
 async function playQuiplash(host, players) {
   await host.getByRole('button', { name: /back to menu/i }).click();
   await waitForState(host, (state) => state.phase === 'lobby', 'settings lobby');
@@ -234,6 +256,7 @@ async function playQuiplash(host, players) {
 
   for (const [playerIndex, { page }] of players.entries()) {
     await page.waitForSelector('textarea.answer-input');
+    if (playerIndex === 0) await checkScrolledHeader(page);
     let remaining = await page.locator('textarea.answer-input').count();
     let answerIndex = 0;
     while (remaining > 0) {
