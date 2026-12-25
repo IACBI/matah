@@ -75,7 +75,8 @@ reviewed the report; disclosure timing will be coordinated after a fix is ready.
   implemented.
 - `MATAH_REDIS_URL` usually carries a password. Set it as a secret in your
   platform, not in a committed file. Matah never logs it; log lines name only
-  the host, port and key. Prefer `rediss://` when Redis is reached over a
+  the host, port and key, and a Redis error is reduced to its code because some
+  servers quote the rejected command. Prefer `rediss://` when Redis is reached over a
   network you do not control.
 - Avoid logging player answers, resume tokens, or full Socket.IO payloads.
 

@@ -233,3 +233,21 @@ test('a wrong Redis password is reported without echoing it', { skip: !REDIS_URL
     return true;
   });
 });
+
+test('a Redis error that quotes its arguments does not leak the password', async () => {
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    socket.once('data', () => socket.end("-ERR unknown command 'AUTH', with args beginning with: 'hunter2-secret' \r\n"));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address();
+    const store = new RedisSnapshotStore(`redis://:hunter2-secret@127.0.0.1:${port}`, 'k', 60);
+    await assert.rejects(store.load(), (error) => {
+      assert.equal(error.message, 'Redis error ERR in reply to AUTH');
+      return true;
+    });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

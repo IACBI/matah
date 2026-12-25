@@ -264,9 +264,11 @@ export class RedisSnapshotStore implements SnapshotStore {
         try {
           let parsed = parseResp(buffer);
           while (parsed) {
-            // Redis error text never echoes the password it rejected.
+            // Only the error code: a server without AUTH answers "unknown
+            // command" and quotes its arguments, password included.
             if (parsed.value instanceof RespError) {
-              finish(new Error(`Redis error: ${parsed.value.message}`));
+              const code = /^[A-Z]+/.exec(parsed.value.message)?.[0] ?? "ERR";
+              finish(new Error(`Redis error ${code} in reply to ${commands[replies.length][0]}`));
               return;
             }
             replies.push(parsed.value);

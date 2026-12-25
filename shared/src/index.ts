@@ -313,8 +313,13 @@ export interface ServerToClientEvents {
   "room:kicked": () => void;
   /** A newer connection resumed this session. */
   "room:session-replaced": () => void;
-  /** The server is shutting down; rooms are saved and clients should expect to reconnect. */
-  /** Acknowledge so the server knows the notice left before it closes the socket. */
+  /** The server reclaimed the room after a long time with nobody playing. */
+  "room:closed": () => void;
+  /**
+   * The server is shutting down; rooms are saved and clients should expect to
+   * reconnect. Acknowledge so the server knows the notice left before it closes
+   * the socket.
+   */
   "room:server-restarting": (acknowledge?: () => void) => void;
 }
 
@@ -388,7 +393,7 @@ export const TRIVIA_FINAL_MULTIPLIER = 2;
 // ---- Quiplash scoring ----
 //
 // Each matchup pays out a pool split by vote share, scaled by the round
-// number. Two rules keep it fair:
+// number. Three rules keep it fair:
 //
 //  - The pool scales with how many of the answers are real. A matchup with one
 //    human and one canned safety quip pays half, so being paired with someone

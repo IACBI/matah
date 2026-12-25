@@ -167,10 +167,11 @@ const reactionRoomLimiter = new BoundedRateLimiter(20, 20, 1_000, 10 * 60_000);
 // reclaimed by anything, so one address at the sanctioned rate piles up idle
 // sockets by the thousand until the single process hosting every room runs out
 // of heap and takes all of them down with it. Arrival rate cannot express that
-// ceiling, so state it directly. It has to sit above what a full registry
-// implies — MAX_ROOMS rooms of up to 8 players, 20 audience and a host — or
+// ceiling, so state it directly. It has to sit above what a full registry of
+// seated games implies — MAX_ROOMS rooms of 8 players and a host, 4,500 — or
 // the app would refuse the capacity it advertises, and far enough below the
-// process's heap that reaching it is a shrug rather than a crash.
+// process's heap that reaching it is a shrug rather than a crash. A full
+// audience in every room as well would need 14,500; that is refused on purpose.
 const MAX_LIVE_CONNECTIONS = limit("MAX_CONNECTIONS", 5_000);
 // A global ceiling alone keeps the process alive without keeping it useful:
 // one client can reach it by itself and every new player anywhere is turned
@@ -185,8 +186,27 @@ const liveConnections = new Map<string, number>();
 /** The part of an engine.io session used here; engine.io is a transitive dep. */
 type EngineSession = {
   request: IncomingMessage;
+  /** Packets waiting for the client to read the ones before them. */
+  writeBuffer: { readonly length: number };
+  close(discard?: boolean): void;
   once(event: "close", listener: () => void): unknown;
 };
+const engineSessions = new Set<EngineSession>();
+
+/**
+ * How many unread packets a session may pile up before it is dropped. A client
+ * can keep the heartbeat alive while never reading, and nothing in engine.io
+ * bounds what it then queues. Real clients drain in milliseconds and a sleeping
+ * phone hits the ping timeout long before a busy room sends this many.
+ */
+const MAX_QUEUED_PACKETS = 256;
+const STALL_CHECK_MS = 5_000;
+
+function dropStalledSessions(): void {
+  for (const session of engineSessions) {
+    if (session.writeBuffer.length > MAX_QUEUED_PACKETS) session.close(true);
+  }
+}
 
 /**
  * Collapse a peer address to the identity the per-IP limiters key on:
@@ -194,8 +214,8 @@ type EngineSession = {
  * its /56 network. An IPv6 client owns every address in its delegated prefix
  * and may source each connection from a different one — SLAAC privacy
  * extensions do precisely that on their own — so keying on the address as
- * received hands every connection a brand-new budget and voids all five
- * ceilings above. This is express-rate-limit's own default key, reused so the
+ * received hands every connection a brand-new budget and voids every
+ * ceiling above. This is express-rate-limit's own default key, reused so the
  * HTTP and socket layers agree on what counts as one client.
  */
 function limiterKey(address: string): string {
@@ -314,10 +334,29 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   // smaller). Nothing more: every other event fits in a few hundred bytes.
   maxHttpBufferSize: 16_384,
   pingTimeout: 20_000,
+  // The adapter keeps every broadcast in memory for this long in case someone
+  // needs it replayed, and each one is a whole room state. Recovery only has to
+  // cover a network blip; anything longer reattaches with the resume token.
   connectionStateRecovery: {
-    maxDisconnectionDuration: 120_000,
+    maxDisconnectionDuration: 30_000,
     skipMiddlewares: false,
   },
+});
+
+// One Socket.IO session per connection. Every ceiling above counts engine.io
+// sessions, but a single one may carry any number of CONNECT packets, and
+// socket.io only notices the duplicates after building a socket for each: a
+// 15 kB request used to buy thousands of them. The browser client never opens a
+// second session on a live connection, so a repeat closes it.
+const claimedConnections = new WeakSet<object>();
+io.use((socket, next) => {
+  if (claimedConnections.has(socket.conn)) {
+    socket.conn.close();
+    next(new Error("already_connected"));
+    return;
+  }
+  claimedConnections.add(socket.conn);
+  next();
 });
 
 // Counted at the engine.io layer rather than in io.on("connection"): a
@@ -327,7 +366,9 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 io.engine.on("connection", (socket: EngineSession) => {
   const address = clientAddress(socket.request);
   liveConnections.set(address, (liveConnections.get(address) ?? 0) + 1);
+  engineSessions.add(socket);
   socket.once("close", () => {
+    engineSessions.delete(socket);
     const left = (liveConnections.get(address) ?? 1) - 1;
     if (left > 0) liveConnections.set(address, left);
     else liveConnections.delete(address);
@@ -442,9 +483,15 @@ function removeRoom(code: string): void {
   else roomsPerIp.delete(owner);
 }
 
-function sweepIdleRooms(): void {
+/** Reclaim rooms nobody has played in for a while; runs on a timer. */
+export function sweepIdleRooms(): void {
   for (const [code, room] of rooms) {
-    if (room.isStale(IDLE_MS, ABANDONED_IDLE_MS)) removeRoom(code);
+    if (!room.isStale(IDLE_MS, ABANDONED_IDLE_MS)) continue;
+    // A forgotten room can still have screens open on it; without a word they
+    // would sit there with buttons that no longer do anything.
+    io.to(code).emit("room:closed");
+    io.in(code).socketsLeave(code);
+    removeRoom(code);
   }
 }
 
@@ -454,6 +501,7 @@ function deleteIfVacant(room: Room): void {
 }
 
 let sweepHandle: NodeJS.Timeout | null = null;
+let stallHandle: NodeJS.Timeout | null = null;
 
 function makeRoomCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -480,14 +528,18 @@ io.on("connection", (socket) => {
   const ip = clientAddress(socket.request);
 
   if (socket.recovered) {
-    for (const code of socket.rooms) {
+    for (const code of [...socket.rooms]) {
+      if (code === socket.id) continue;
       const room = rooms.get(code);
       const playerId = room?.recoverSocket(socket.id);
       if (room && playerId) {
         joinedCode = code;
         room.emit();
         room.resendAssignment(playerId);
-        break;
+      } else {
+        // Kicked, replaced or closed while offline: socketsLeave() could not
+        // reach this socket then, so recovery has just put it back.
+        socket.leave(code);
       }
     }
   }
@@ -1110,6 +1162,10 @@ export async function startServer(port = PORT): Promise<number> {
     sweepHandle = setInterval(sweepIdleRooms, SWEEP_MS);
     sweepHandle.unref();
   }
+  if (!stallHandle) {
+    stallHandle = setInterval(dropStalledSessions, STALL_CHECK_MS);
+    stallHandle.unref();
+  }
   if (httpServer.listening) {
     const address = httpServer.address();
     return typeof address === "object" && address ? address.port : port;
@@ -1141,6 +1197,8 @@ export async function stopServer(): Promise<void> {
   draining = true;
   if (sweepHandle) clearInterval(sweepHandle);
   sweepHandle = null;
+  if (stallHandle) clearInterval(stallHandle);
+  stallHandle = null;
   if (snapshotHandle) clearInterval(snapshotHandle);
   snapshotHandle = null;
   let savedDurably = false;
