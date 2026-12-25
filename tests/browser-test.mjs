@@ -23,7 +23,7 @@ async function startApp() {
   child.stdout.on('data', (chunk) => { log += chunk; });
   child.stderr.on('data', (chunk) => { log += chunk; });
   const startedAt = Date.now();
-  while (Date.now() - startedAt < 10_000) {
+  while (Date.now() - startedAt < 45_000) {
     if (child.exitCode !== null) throw new Error(`browser server exited:\n${log}`);
     try {
       if ((await fetch(`${url}/health`)).ok) return { child, url, getLog: () => log };

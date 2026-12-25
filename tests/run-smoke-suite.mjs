@@ -20,7 +20,9 @@ const scripts = [
   'host-tools-test.mjs',
 ];
 
-async function waitForHealth(url, child, timeoutMs = 10_000) {
+// Generous on purpose: a busy machine can take over 10 seconds to start Node, and
+// a server that dies is reported at once either way.
+async function waitForHealth(url, child, timeoutMs = 45_000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     if (child.exitCode !== null) throw new Error(`server exited with ${child.exitCode}`);
