@@ -1,6 +1,7 @@
 name: Feature request
 description: Propose a focused improvement to the player or contributor experience.
 title: "[Feature]: "
+labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
