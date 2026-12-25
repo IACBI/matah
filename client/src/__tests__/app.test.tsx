@@ -15,6 +15,7 @@ const { socket, listeners, managerListeners, emitAck } = vi.hoisted(() => {
     socket: {
       id: 'socket-1',
       connected: false,
+      recovered: false,
       active: true,
       connect: vi.fn(),
       on(event: string, handler: (value?: unknown) => void) {
@@ -77,6 +78,7 @@ describe('App link state', () => {
     managerListeners.clear();
     emitAck.mockReset();
     socket.connected = false;
+    socket.recovered = false;
     socket.active = true;
     socket.id = 'socket-1';
     window.history.replaceState({}, '', '/');
@@ -116,8 +118,6 @@ describe('App link state', () => {
     const user = userEvent.setup();
     sessionStorage.setItem('matah.session', JSON.stringify(STORED_SESSION));
     renderApp(<App />);
-    // Until the rejoin lands the app stays on Home, which is usable; the gap
-    // was that a server which never answers left it there silently.
     expect(screen.getByText(/connecting to server/i)).not.toBeNull();
 
     fireManager('reconnect_failed');
@@ -133,6 +133,56 @@ describe('App link state', () => {
     fire('room:kicked');
     expect(screen.getByText(/removed you/i)).not.toBeNull();
     expect(sessionStorage.getItem('matah.session')).toBeNull();
+  });
+
+  it('goes home when the server closes an abandoned room', () => {
+    sessionStorage.setItem('matah.session', JSON.stringify(STORED_SESSION));
+    renderApp(<App />);
+    fire('room:closed');
+    expect(screen.getByText(/session expired/i)).not.toBeNull();
+    expect(sessionStorage.getItem('matah.session')).toBeNull();
+  });
+
+  it('does not offer a new room while the old one is still being restored', () => {
+    sessionStorage.setItem('matah.session', JSON.stringify(STORED_SESSION));
+    renderApp(<App />);
+    expect(screen.queryByRole('button', { name: /host a game|join a room/i })).toBeNull();
+  });
+
+  it('ignores a late broadcast from another room', async () => {
+    sessionStorage.setItem('matah.session', JSON.stringify(STORED_SESSION));
+    emitAck.mockResolvedValue({
+      ok: true,
+      data: { code: 'ABCD', playerId: 'me', resumeToken: 'b'.repeat(43), isAudience: false },
+    });
+    renderApp(<App />);
+    socket.connected = true;
+    fire('connect');
+    fire('room:state', roomState({ code: 'ABCD' }));
+    fire('room:state', roomState({ code: 'WXYZ', phase: 'gameover', gameType: 'quiplash' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: translate('en', 'ready') })).not.toBeNull()
+    );
+  });
+
+  it('gives up a seat that recovery handed back after leaving offline', () => {
+    emitAck.mockResolvedValue({ ok: true, data: null });
+    renderApp(<App />);
+    socket.connected = true;
+    socket.recovered = true;
+    fire('connect');
+    expect(emitAck).toHaveBeenCalledWith('room:leave');
+  });
+
+  it('tries again by itself when an abandoned phone comes back', () => {
+    sessionStorage.setItem('matah.session', JSON.stringify(STORED_SESSION));
+    renderApp(<App />);
+    fireManager('reconnect_failed');
+    socket.connect.mockClear();
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(socket.connect).toHaveBeenCalledTimes(1);
   });
 
   it('sends a replaced session home with a different explanation', () => {

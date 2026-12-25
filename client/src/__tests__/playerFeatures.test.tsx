@@ -15,25 +15,34 @@ vi.mock('../sound', () => ({
 }));
 
 import type { BluffView, PlayerAssignment, RoomState } from '../../../shared/src/index';
+import { translate } from '../i18n/translations';
 import { PlayerScreen } from '../views/PlayerScreen';
 import { player, renderApp, roomState } from './helpers';
 
 const ME = 'me';
 const QUESTION = { id: 'q1', text: 'What is the capital of Canada?' };
 
-function renderPlayer(state: RoomState, assignment: PlayerAssignment | null = null) {
-  return renderApp(
+function playerScreen(
+  state: RoomState,
+  assignment: PlayerAssignment | null = null,
+  secondsLeft: number | null = null,
+) {
+  return (
     <PlayerScreen
       code="ABCD"
       myPlayerId={ME}
       state={state}
       assignment={assignment}
-      secondsLeft={null}
+      secondsLeft={secondsLeft}
       connected
       leaving={false}
       onLeave={vi.fn().mockResolvedValue(undefined)}
-    />,
+    />
   );
+}
+
+function renderPlayer(state: RoomState, assignment: PlayerAssignment | null = null) {
+  return renderApp(playerScreen(state, assignment));
 }
 
 function bluffState(phase: RoomState['phase'], bluff: Partial<BluffView>, overrides: Partial<RoomState> = {}) {
@@ -85,6 +94,28 @@ describe('PlayerScreen bluff', () => {
     expect(screen.getByLabelText(/your lie/i)).not.toBeNull();
   });
 
+  it('sends a typed lie once when the clock runs out', async () => {
+    const user = userEvent.setup();
+    const state = bluffState('answering', {});
+    const view = renderApp(playerScreen(state, null, 9));
+    await user.type(screen.getByLabelText(/your lie/i), 'Maple City');
+    expect(emitAck).not.toHaveBeenCalled();
+    emitAck.mockReturnValue(new Promise(() => undefined));
+    view.rerender(playerScreen(state, null, 2));
+    view.rerender(playerScreen(state, null, 1));
+    expect(emitAck).toHaveBeenCalledTimes(1);
+    expect(emitAck).toHaveBeenCalledWith('bluff:lie', { questionId: 'q1', text: 'Maple City' });
+  });
+
+  it('does not send a lie while the clock is paused', async () => {
+    const user = userEvent.setup();
+    const state = bluffState('answering', {}, { pausedRemainingMs: 1_000 });
+    const view = renderApp(playerScreen(state, null, 9));
+    await user.type(screen.getByLabelText(/your lie/i), 'Maple City');
+    view.rerender(playerScreen(state, null, 1));
+    expect(emitAck).not.toHaveBeenCalled();
+  });
+
   it('remembers a lie sent before a reconnect', () => {
     renderPlayer(bluffState('answering', {}), bluffAssignment({ submitted: true }));
     expect(screen.queryByLabelText(/your lie/i)).toBeNull();
@@ -109,6 +140,9 @@ describe('PlayerScreen bluff', () => {
       }),
     );
     expect(screen.queryByRole('button', { name: /Ottawa/ })).toBeNull();
+    // Spectators only vote in Quiplash, so promising them a vote here is false.
+    expect(screen.queryByText(translate('en', 'audienceWaitHint'))).toBeNull();
+    expect(screen.getByText(translate('en', 'lookAtTv'))).not.toBeNull();
   });
 
   const reveal = {
@@ -136,6 +170,23 @@ describe('PlayerScreen bluff', () => {
     expect(screen.getByRole('heading').textContent).toMatch(/fooled/i);
     expect(screen.getByText('Lie by P2')).not.toBeNull();
     expect(screen.getByText('Ottawa')).not.toBeNull();
+  });
+
+  it('does not say a player was fooled when they never picked', () => {
+    renderPlayer(
+      bluffState('results', { reveal: { ...reveal, pointsThisRound: [] } }),
+      bluffAssignment({ pickedOptionId: null }),
+    );
+    expect(screen.getByRole('heading').textContent).toMatch(/time's up/i);
+  });
+});
+
+describe('PlayerScreen without a host', () => {
+  it('says the host is gone and offers a way out of the lobby', () => {
+    renderPlayer(roomState({ players: [player(ME)], hostConnected: false }));
+    expect(screen.getByRole('heading').textContent).toMatch(/host screen left/i);
+    expect(screen.getByRole('button', { name: translate('en', 'exit') })).not.toBeNull();
+    expect(screen.queryByText(translate('en', 'waitingStart'))).toBeNull();
   });
 });
 

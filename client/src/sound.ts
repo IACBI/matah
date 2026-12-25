@@ -26,6 +26,9 @@ function readMutedPref(): boolean {
 
 function ac(): AudioContext | null {
   if (typeof window === "undefined") return null;
+  // Before the first tap the context stays suspended with its clock at zero, so
+  // every sound asked for until then would play at once on that tap.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
   if (!ctx) {
     const Ctor =
       window.AudioContext ??

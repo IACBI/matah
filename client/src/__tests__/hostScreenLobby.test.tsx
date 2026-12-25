@@ -385,6 +385,30 @@ describe('HostScreen trivia views', () => {
   });
 });
 
+describe('HostScreen lobby address and drafts', () => {
+  beforeEach(() => {
+    emitAck.mockReset();
+    toDataURL.mockResolvedValue('data:image/png;base64,QR');
+  });
+
+  it('shows an address to type for anyone who cannot scan the code', () => {
+    renderHost(roomState({ phase: 'lobby', players: THREE }));
+    expect(screen.getByText(window.location.host)).not.toBeNull();
+  });
+
+  it('keeps unsaved custom prompts when the host looks at another mode', async () => {
+    const user = userEvent.setup();
+    renderHost(roomState({ phase: 'lobby', players: THREE }));
+    await user.click(screen.getByRole('button', { name: /custom prompts/i }));
+    await user.type(screen.getByLabelText(/custom prompts/i), 'My prompt');
+    await user.click(screen.getByRole('button', { name: /^trivia/i }));
+    await user.click(screen.getByRole('button', { name: /^quiplash/i }));
+    await user.click(screen.getByRole('button', { name: /custom prompts/i }));
+    const input = screen.getByLabelText(/custom prompts/i) as HTMLTextAreaElement;
+    expect(input.value).toBe('My prompt');
+  });
+});
+
 describe('HostScreen scoreboard', () => {
   beforeEach(() => {
     emitAck.mockReset();

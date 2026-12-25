@@ -45,6 +45,7 @@ import {
   Medal,
   PartyIcon,
 } from "../components/icons";
+import { rankOf } from "../share";
 import { playSfx } from "../sound";
 import { useWakeLock } from "../useWakeLock";
 
@@ -57,11 +58,19 @@ const LENGTH_BOUNDS: Record<GameType, { min: number; max: number; def: number }>
   bluff: { min: MIN_BLUFF_QUESTIONS, max: MAX_BLUFF_QUESTIONS, def: BLUFF_QUESTIONS },
 };
 
+/** The host's unsent custom content, as typed. */
+interface PackDrafts {
+  prompts: string;
+  questions: string;
+}
+
 interface Props {
   code: string;
   state: RoomState | null;
   secondsLeft: number | null;
   connected: boolean;
+  /** The client has stopped reconnecting; App shows the way out. */
+  unreachable?: boolean;
   leaving: boolean;
   onLeave: () => Promise<void>;
 }
@@ -71,6 +80,7 @@ export function HostScreen({
   state,
   secondsLeft,
   connected,
+  unreachable = false,
   leaving,
   onLeave,
 }: Props) {
@@ -79,6 +89,13 @@ export function HostScreen({
   const [pending, setPending] = useState<string | null>(null);
   const [commandError, setCommandError] = useState("");
   const pendingRef = useRef(false);
+  // Kept here rather than in the lobby so a half-written pack survives switching
+  // modes and playing a game.
+  const [packDrafts, setPackDrafts] = useState<PackDrafts>({ prompts: "", questions: "" });
+
+  // An error about a phase that is over explains nothing about the current one.
+  const phaseId = state?.phaseId;
+  useEffect(() => setCommandError(""), [phaseId]);
 
   const runCommand = useCallback(
     async <T,>(name: string, action: () => Promise<ClientResult<T>>) => {
@@ -226,7 +243,7 @@ export function HostScreen({
       <ReactionOverlay />
       {/* Players already get this; without it the TV froze mid-game with no
           explanation while everyone stared at it. */}
-      {!connected && (
+      {!connected && !unreachable && (
         <div className="reconnect-overlay" role="alert">
           <div className="badge warn">{t("reconnecting")}</div>
         </div>
@@ -243,9 +260,9 @@ export function HostScreen({
         />
       )}
       <header className="host-header">
-        <div className="logo small">
+        <h1 className="logo small">
           <span className="logo-q">M</span>atah
-        </div>
+        </h1>
         <div className="room-code-pill">
           {t("roomCode")}: <bdi>{state.code || code}</bdi>
           <CopyCodeButton code={state.code || code} />
@@ -314,6 +331,8 @@ export function HostScreen({
         <LobbyView
           state={state}
           pending={pending !== null}
+          drafts={packDrafts}
+          onDrafts={setPackDrafts}
           onStart={start}
           onKick={kick}
           onSeat={setSeat}
@@ -466,6 +485,8 @@ function PlayerChips({
 function LobbyView({
   state,
   pending,
+  drafts,
+  onDrafts,
   onStart,
   onKick,
   onSeat,
@@ -475,6 +496,8 @@ function LobbyView({
 }: {
   state: RoomState;
   pending: boolean;
+  drafts: PackDrafts;
+  onDrafts: (drafts: PackDrafts) => void;
   onStart: (g: GameType, rounds: number) => void;
   onKick: (playerId: string) => void;
   onSeat: (playerId: string, audience: boolean) => void;
@@ -503,147 +526,158 @@ function LobbyView({
   const clampedLength = Math.min(bounds.max, Math.max(bounds.min, length));
 
   return (
-    <div className="host-body center" key="lobby">
-      <h1 className="join-instructions">
-        {t("joinInstructions")}{" "}
-        <b className="code-hl">{state.code}</b>
-      </h1>
+    <div className="host-body center lobby" key="lobby">
+      <div className="lobby-join">
+        <h2 className="join-instructions">
+          {t("joinInstructions")}{" "}
+          <b className="code-hl">{state.code}</b>
+        </h2>
+        {/* The wordmark in the sentence above is not an address anyone can type. */}
+        <p className="join-address">
+          <bdi>{window.location.host}</bdi>
+        </p>
 
-      <JoinQr code={state.code} />
+        <JoinQr code={state.code} />
 
-      <label className="content-language">
-        <span>{t("gameLanguage")}</span>
-        <select
-          className="input"
-          value={state.language}
-          disabled={pending}
-          onChange={(event) => onLanguage(event.target.value as Language)}
-        >
-          {LANGUAGES.map((language) => (
-            <option key={language} value={language}>
-              {LANGUAGE_LABELS[language]}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="lobby-players">
-        {state.players.length === 0 && (
-          <p className="hint">{t("waitingPlayers")}</p>
-        )}
-        {state.players.map((p) => (
-          <div
-            key={p.id}
-            className={`lobby-player ${!p.connected ? "off" : ""}`}
+        <label className="content-language">
+          <span>{t("gameLanguage")}</span>
+          <select
+            className="input"
+            value={state.language}
+            disabled={pending}
+            onChange={(event) => onLanguage(event.target.value as Language)}
           >
-            <Avatar id={p.avatar} className="lobby-avatar" /> {p.name}
-            {state.gamesPlayed > 0 && (
-              <span className="lobby-session">{p.sessionScore}</span>
-            )}
-            <button
-              className="kick-btn"
-              onClick={() => onSeat(p.id, true)}
-              disabled={pending}
-              aria-label={t("moveToAudience", { name: p.name })}
-              title={t("moveToAudience", { name: p.name })}
-            >
-              <IconSeatDown />
-            </button>
-            <button
-              className="kick-btn"
-              onClick={() => onKick(p.id)}
-              disabled={pending}
-              aria-label={t("kickAria", { name: p.name })}
-              title={t("kickAria", { name: p.name })}
-            >
-              <IconClose />
-            </button>
-          </div>
-        ))}
+            {LANGUAGES.map((language) => (
+              <option key={language} value={language}>
+                {LANGUAGE_LABELS[language]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
-      {state.audience.length > 0 && (
-        <div className="lobby-audience" role="group" aria-label={t("audienceTitle")}>
-          <span className="length-label">{t("audienceTitle")}</span>
-          {state.audience.map((member) => (
-            <span
-              key={member.id}
-              className={`chip audience-chip ${member.connected ? "" : "off"}`}
+      <div className="lobby-setup">
+        <div className="lobby-players">
+          {state.players.length === 0 && (
+            <p className="hint">{t("waitingPlayers")}</p>
+          )}
+          {state.players.map((p) => (
+            <div
+              key={p.id}
+              className={`lobby-player ${!p.connected ? "off" : ""}`}
             >
-              <Avatar id={member.avatar} /> {member.name}
+              <Avatar id={p.avatar} className="lobby-avatar" /> {p.name}
+              {state.gamesPlayed > 0 && (
+                <span className="lobby-session">{p.sessionScore}</span>
+              )}
               <button
                 className="kick-btn"
-                onClick={() => onSeat(member.id, false)}
-                disabled={pending || !seatFree}
-                aria-label={t("seatPlayer", { name: member.name })}
-                title={t("seatPlayer", { name: member.name })}
+                onClick={() => onSeat(p.id, true)}
+                disabled={pending}
+                aria-label={t("moveToAudience", { name: p.name })}
+                title={t("moveToAudience", { name: p.name })}
               >
-                <IconSeatUp />
+                <IconSeatDown />
               </button>
-            </span>
+              <button
+                className="kick-btn"
+                onClick={() => onKick(p.id)}
+                disabled={pending}
+                aria-label={t("kickAria", { name: p.name })}
+                title={t("kickAria", { name: p.name })}
+              >
+                <IconClose />
+              </button>
+            </div>
           ))}
         </div>
-      )}
 
-      <div className="game-picker">
-        <GameCard
-          active={selected === "quiplash"}
-          icon={<QuiplashIcon />}
-          title={t("gameQuiplash")}
-          desc={t("gameQuiplashDesc")}
-          onClick={() => pickMode("quiplash")}
-        />
-        <GameCard
-          active={selected === "trivia"}
-          icon={<TriviaIcon />}
-          title={t("gameTrivia")}
-          desc={t("gameTriviaDesc")}
-          onClick={() => pickMode("trivia")}
-        />
-        <GameCard
-          active={selected === "bluff"}
-          icon={<BluffIcon />}
-          title={t("gameBluff")}
-          desc={t("gameBluffDesc")}
-          onClick={() => pickMode("bluff")}
-        />
-      </div>
+        {state.audience.length > 0 && (
+          <div className="lobby-audience" role="group" aria-label={t("audienceTitle")}>
+            <span className="length-label">{t("audienceTitle")}</span>
+            {state.audience.map((member) => (
+              <span
+                key={member.id}
+                className={`chip audience-chip ${member.connected ? "" : "off"}`}
+              >
+                <Avatar id={member.avatar} /> {member.name}
+                <button
+                  className="kick-btn"
+                  onClick={() => onSeat(member.id, false)}
+                  disabled={pending || !seatFree}
+                  aria-label={t("seatPlayer", { name: member.name })}
+                  title={t("seatPlayer", { name: member.name })}
+                >
+                  <IconSeatUp />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
 
-      {selected === "quiplash" ? (
-        <CustomPromptsPanel
-          count={state.customPromptCount}
-          pending={pending}
-          onSave={onCustomPrompts}
-        />
-      ) : (
-        <CustomQuestionsPanel
-          count={state.customQuestionCount}
-          pending={pending}
-          onSave={onCustomQuestions}
-        />
-      )}
+        <div className="game-picker">
+          <GameCard
+            active={selected === "quiplash"}
+            icon={<QuiplashIcon />}
+            title={t("gameQuiplash")}
+            desc={t("gameQuiplashDesc")}
+            onClick={() => pickMode("quiplash")}
+          />
+          <GameCard
+            active={selected === "trivia"}
+            icon={<TriviaIcon />}
+            title={t("gameTrivia")}
+            desc={t("gameTriviaDesc")}
+            onClick={() => pickMode("trivia")}
+          />
+          <GameCard
+            active={selected === "bluff"}
+            icon={<BluffIcon />}
+            title={t("gameBluff")}
+            desc={t("gameBluffDesc")}
+            onClick={() => pickMode("bluff")}
+          />
+        </div>
 
-      <div className="length-picker" role="group" aria-label={t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}>
-        <span className="length-label">
-          {t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}
-        </span>
-        <button
-          className="length-step"
-          onClick={() => setLength((n) => Math.max(bounds.min, n - 1))}
-          disabled={clampedLength <= bounds.min}
-          aria-label={t("stepRoundsDown")}
-        >
-          −
-        </button>
-        <span className="length-value">{clampedLength}</span>
-        <button
-          className="length-step"
-          onClick={() => setLength((n) => Math.min(bounds.max, n + 1))}
-          disabled={clampedLength >= bounds.max}
-          aria-label={t("stepRoundsUp")}
-        >
-          +
-        </button>
+        {selected === "quiplash" ? (
+          <CustomPromptsPanel
+            count={state.customPromptCount}
+            pending={pending}
+            text={drafts.prompts}
+            onText={(prompts) => onDrafts({ ...drafts, prompts })}
+            onSave={onCustomPrompts}
+          />
+        ) : (
+          <CustomQuestionsPanel
+            count={state.customQuestionCount}
+            pending={pending}
+            text={drafts.questions}
+            onText={(questions) => onDrafts({ ...drafts, questions })}
+            onSave={onCustomQuestions}
+          />
+        )}
+
+        <div className="length-picker" role="group" aria-label={t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}>
+          <span className="length-label">
+            {t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}
+          </span>
+          <button
+            className="length-step"
+            onClick={() => setLength((n) => Math.max(bounds.min, n - 1))}
+            disabled={clampedLength <= bounds.min}
+            aria-label={t("stepRoundsDown")}
+          >
+            −
+          </button>
+          <span className="length-value">{clampedLength}</span>
+          <button
+            className="length-step"
+            onClick={() => setLength((n) => Math.min(bounds.max, n + 1))}
+            disabled={clampedLength >= bounds.max}
+            aria-label={t("stepRoundsUp")}
+          >
+            +
+          </button>
       </div>
 
       <button
@@ -655,6 +689,7 @@ function LobbyView({
           ? t("startGame", { n: ready })
           : t("needPlayers", { min: MIN_PLAYERS })}
       </button>
+      </div>
     </div>
   );
 }
@@ -773,14 +808,17 @@ function PackEditor({
 function CustomPromptsPanel({
   count,
   pending,
+  text,
+  onText,
   onSave,
 }: {
   count: number;
   pending: boolean;
+  text: string;
+  onText: (text: string) => void;
   onSave: (prompts: string[]) => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const [text, setText] = useState("");
   const lines = text
     .split("\n")
     .map((line) => Array.from(line.trim()).slice(0, MAX_PROMPT_LEN).join(""))
@@ -797,7 +835,7 @@ function CustomPromptsPanel({
       count={count}
       max={MAX_CUSTOM_PROMPTS}
       text={text}
-      onText={setText}
+      onText={onText}
       lines={lines}
       problem={null}
       pending={pending}
@@ -815,14 +853,17 @@ function CustomPromptsPanel({
 function CustomQuestionsPanel({
   count,
   pending,
+  text,
+  onText,
   onSave,
 }: {
   count: number;
   pending: boolean;
+  text: string;
+  onText: (text: string) => void;
   onSave: (questions: string[]) => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const [text, setText] = useState("");
   const lines: string[] = [];
   let problem: string | null = null;
   text.split("\n").forEach((line, index) => {
@@ -844,7 +885,7 @@ function CustomQuestionsPanel({
       count={count}
       max={MAX_CUSTOM_QUESTIONS}
       text={text}
-      onText={setText}
+      onText={onText}
       lines={lines}
       problem={problem}
       pending={pending}
@@ -1018,11 +1059,12 @@ function QuiplashResultsView({
                       label={t("votedBy", { names: a.voters.map((v) => v.name).join(", ") })}
                     />
                     <span className="ra-meta">
-                      {a.playerName} · {a.votes}{" "}
+                      {a.playerName} ·{" "}
                       {t(
                         new Intl.PluralRules(lang).select(a.votes) === "one"
                           ? "voteUnitOne"
-                          : "voteUnit"
+                          : "voteUnit",
+                        { n: a.votes }
                       )}{" "}
                       · +
                       {a.pointsAwarded}
@@ -1221,28 +1263,29 @@ function ScoreboardView({
   return (
     <div className="host-body center" key="scoreboard">
       <Confetti />
-      <h1 className="phase-title bounce-in">
+      <h2 className="phase-title bounce-in">
         <PartyIcon /> {t("gameOver")}
-      </h1>
+      </h2>
       <div className="scoreboard">
-        {ranked.map((p, i) => (
-          <div
-            key={p.id}
-            className={`score-row rank-${i} pop-in`}
-            style={{ animationDelay: `${i * 0.12}s` }}
-          >
-            <span className="score-rank">
-              {i < 3 ? <Medal rank={i} /> : `${i + 1}.`}
-            </span>
-            <span className="score-name">
-              <Avatar id={p.avatar} /> {p.name}
-            </span>
-            <span className="score-pts">{p.score}</span>
-          </div>
-        ))}
+        {ranked.map((p, i) => {
+          const rank = rankOf(ranked, p.score);
+          return (
+            <div
+              key={p.id}
+              className={`score-row rank-${rank} pop-in`}
+              style={{ animationDelay: `${i * 0.12}s` }}
+            >
+              <span className="score-rank">
+                {rank < 3 ? <Medal rank={rank} /> : `${rank + 1}.`}
+              </span>
+              <span className="score-name">
+                <Avatar id={p.avatar} /> {p.name}
+              </span>
+              <span className="score-pts">{p.score}</span>
+            </div>
+          );
+        })}
       </div>
-      <Highlights highlights={state.highlights} />
-      <SessionStandings players={state.players} gamesPlayed={state.gamesPlayed} />
       <div className="scoreboard-actions">
         <button
           className="btn primary"
@@ -1259,6 +1302,8 @@ function ScoreboardView({
           {t("leaveRoom")}
         </button>
       </div>
+      <Highlights highlights={state.highlights} />
+      <SessionStandings players={state.players} gamesPlayed={state.gamesPlayed} />
     </div>
   );
 }

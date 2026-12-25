@@ -12,14 +12,20 @@ export const GAME_NAME_KEYS: Record<GameType, TKey> = {
 const MEDALS = ["🥇", "🥈", "🥉"];
 const SHARED_HIGHLIGHTS = 2;
 
+/** Zero-based place in a list sorted by score; equal scores share one. */
+export function rankOf(ranked: readonly { score: number }[], score: number): number {
+  return ranked.findIndex((entry) => entry.score === score);
+}
+
 /** A plain-text recap of a finished game, for a share sheet or the clipboard. */
 export function buildSummary(state: RoomState, t: Translate, origin: string): string {
   const game = state.gameType ? t(GAME_NAME_KEYS[state.gameType]) : "";
   const lines = [t("shareTitle", { game })];
   const ranked = [...state.players].sort((a, b) => b.score - a.score);
-  ranked.forEach((player, index) => {
-    lines.push(`${MEDALS[index] ?? `${index + 1}.`} ${player.name} — ${player.score}`);
-  });
+  for (const player of ranked) {
+    const rank = rankOf(ranked, player.score);
+    lines.push(`${MEDALS[rank] ?? `${rank + 1}.`} ${player.name} — ${player.score}`);
+  }
   const highlights = (state.highlights ?? []).slice(0, SHARED_HIGHLIGHTS);
   if (highlights.length > 0) lines.push("");
   for (const highlight of highlights) {
