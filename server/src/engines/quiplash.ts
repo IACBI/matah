@@ -25,6 +25,9 @@ const ANSWER_SECONDS = 60;
 const VOTE_SECONDS = 20;
 const MIN_VOTE_DISPLAY_SECONDS = 3;
 const RESULTS_SECONDS = 9;
+/** A full room has eight matchups to read; the base time only covers this many. */
+const MATCHUPS_READ_IN_TIME = 3;
+const RESULTS_SECONDS_PER_EXTRA = 2;
 const HIGHLIGHT_COUNT = 3;
 /**
  * Results screens to sit through, each RESULTS_SECONDS long, while too few
@@ -538,7 +541,10 @@ export class QuiplashEngine implements GameEngine {
 
     this.lastResults = results;
     this.votingActive = false;
-    this.ctx.setPhase("results", RESULTS_SECONDS, () => this.afterResults());
+    const seconds =
+      RESULTS_SECONDS +
+      Math.max(0, results.length - MATCHUPS_READ_IN_TIME) * RESULTS_SECONDS_PER_EXTRA;
+    this.ctx.setPhase("results", seconds, () => this.afterResults());
   }
 
   private afterResults(): void {

@@ -23,8 +23,8 @@ Notable project changes are recorded here. Matah follows the structure of
 
 - After a server restart, the first phone to reconnect no longer ends the
   round for everyone who is still on the way back.
-- A player who joins after the host has left for good can take over the room
-  instead of waiting in a lobby nobody can start.
+- A player who joins after the host has left for good becomes the stand-in
+  controller instead of leaving a room nobody can move on.
 - Quiplash moves on when the only player who still had to vote drops out.
 - Removing a player while the game is paused no longer restarts a timer behind
   the pause.
@@ -33,6 +33,28 @@ Notable project changes are recorded here. Matah follows the structure of
 - Names and answers made only of blank characters are refused.
 - When a content pool runs low, unused prompts are all played before any is
   repeated.
+- The two answers of a Quiplash matchup stand side by side on the TV again; the
+  second one used to drop to a new row, often off the screen.
+- Long unbroken text wraps instead of pushing answers off the screen.
+- The lobby, Bluff reveal, round results and scoreboard fit a 720p TV with a
+  full room, or come much closer to it, and the results of a big room stay up
+  longer. The Start and Play again buttons are in view.
+- The lobby shows the address to open for phones that cannot scan the QR code.
+- A refused join shows its message next to the button instead of below the
+  screen, and phones say so when the host screen has left the lobby.
+- Reloading during a game no longer flashes the home page, where one tap could
+  open a second room. A phone that comes back after a long lock reconnects by
+  itself, and stays awake during a game.
+- A lie typed but not sent in Bluff is submitted when the clock runs out, like
+  Quiplash answers, and a player who never picked is no longer told they were
+  fooled.
+- Leave, sound and language stay reachable while the game is paused, and unsaved
+  custom prompts survive switching modes.
+- Tied players share a place, on the scoreboard and in the shared summary.
+- The audience is only promised a vote in Quiplash, the mode that has one.
+- Sounds from before the first tap no longer all play at once on that tap.
+- Corrected wording in Turkish, German, Spanish, Dutch, Russian, Hindi, Chinese,
+  Japanese and Korean.
 - The trivia question about the number of continents is gone, since the right
   answer depends on where you went to school. Wording fixes in the German, Dutch
   and Arabic prompts.

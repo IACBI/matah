@@ -567,7 +567,7 @@ function VotingView({
 
   return (
     <div className="player-body fade-in">
-      <div className="answer-prompt center">{matchup.prompt}</div>
+      <h1 className="answer-prompt center">{matchup.prompt}</h1>
       <p className="hint center">{t("voteWhichFunnier")}</p>
       <div className="vote-options">
         {matchup.answers.map((a, i) => (
@@ -640,7 +640,7 @@ function TriviaAnswerView({
 
   return (
     <div className="player-body fade-in">
-      <div className="answer-prompt center">{q.text}</div>
+      <h1 className="answer-prompt center">{q.text}</h1>
       <div className="trivia-options player">
         {q.options.map((opt, i) => (
           <button
@@ -814,7 +814,7 @@ function BluffPickView({
 
   return (
     <div className="player-body fade-in">
-      <div className="answer-prompt center">{q.text}</div>
+      <h1 className="answer-prompt center">{q.text}</h1>
       <p className="hint center">{t("bluffPickTitle")}</p>
       <div className="bluff-options player">
         {view.options.map((option, i) => {
