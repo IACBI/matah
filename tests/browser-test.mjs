@@ -383,8 +383,12 @@ async function playBluff(host, players) {
   await screenshot(host, 'bluff-scoreboard-1366x768');
 }
 
-const app = await startApp();
+// Before the server: a missing Chromium must not leave one running.
 const browser = await chromium.launch({ headless: true });
+const app = await startApp().catch(async (error) => {
+  await browser.close();
+  throw error;
+});
 const contexts = [];
 const consoleErrors = [];
 try {

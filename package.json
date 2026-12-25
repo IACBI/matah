@@ -37,7 +37,7 @@
     "test:client": "npm --workspace client run test",
     "test:coverage:client": "npm --workspace client run test:coverage",
     "test:browser": "node tests/browser-test.mjs",
-    "test:load": "node --import tsx tests/load-test.mjs",
+    "test:load": "node --expose-gc --import tsx tests/load-test.mjs",
     "test:smoke": "node tests/run-smoke-suite.mjs",
     "smoke:e2e": "node tests/e2e-test.mjs",
     "smoke:reconnect": "node tests/reconnect-test.mjs",

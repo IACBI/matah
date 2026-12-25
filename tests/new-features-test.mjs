@@ -150,7 +150,8 @@ async function testTriviaFinalDouble() {
   }
   log("  en yüksek puanlar:", pointsByQuestion.map((p) => p.points).join(", "));
   const last = pointsByQuestion[pointsByQuestion.length - 1];
-  assert(last.points >= 1000, `final question doubled (got ${last.points})`);
+  // A fast answer to an ordinary question can already be worth 1,000 or more.
+  assert(last.points > 1500, `final question doubled (got ${last.points})`);
   [host, ...ps].forEach((s) => s.disconnect());
   log("✅ TRIVIA FINAL x2 GEÇTİ");
 }
