@@ -6,6 +6,10 @@ Notable project changes are recorded here. Matah follows the structure of
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
+A small layout fix for phones. No configuration changes are needed.
+
 ### Fixed
 
 - The sound and language buttons scroll with the page instead of covering the
@@ -365,7 +369,8 @@ shared address.
   interface/content languages.
 - Render, Docker, and GitHub Actions configurations.
 
-[Unreleased]: https://github.com/IACBI/matah/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/IACBI/matah/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/IACBI/matah/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/IACBI/matah/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/IACBI/matah/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/IACBI/matah/compare/v0.2.0...v0.2.1
