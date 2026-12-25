@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Every commit on main keeps its own result; only a pull request supersedes itself.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
@@ -60,19 +61,10 @@ jobs:
       - name: Build production bundles
         run: npm run build
 
-      - name: Run unit tests
-        run: npm run test:unit
-
-      - name: Run integration tests
-        run: npm run test:integration
-
-      - name: Run client component tests
-        run: npm run test:client
-
-      - name: Enforce server coverage thresholds
+      - name: Run server tests and enforce coverage
         run: npm run test:coverage:server
 
-      - name: Enforce client helper coverage thresholds
+      - name: Run client tests and enforce coverage
         run: npm run test:coverage:client
 
       - name: Audit production dependencies
@@ -123,9 +115,6 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --include=dev
-
-      - name: Build production bundles
-        run: npm run build
 
       - name: Run 60-second load and leak check
         run: npm run test:load
