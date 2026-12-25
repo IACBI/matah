@@ -6,7 +6,7 @@ import { performance } from "node:perf_hooks";
  * a bucket instead of refilling it, locking clients out until the step is
  * caught up. Injectable so tests can drive it.
  */
-export type Clock = () => number;
+type Clock = () => number;
 
 const monotonicNow: Clock = () => performance.now();
 

@@ -6,7 +6,7 @@ import { Flag } from "./Flag";
 import { IconChevron, IconSound } from "./icons";
 import { isMuted, playSfx, setMuted } from "../sound";
 
-export function LanguageSwitcher() {
+function LanguageSwitcher() {
   const { lang, setLang, t } = useI18n();
 
   return (
@@ -35,7 +35,7 @@ export function LanguageSwitcher() {
   );
 }
 
-export function SoundToggle() {
+function SoundToggle() {
   const { t } = useI18n();
   const [on, setOn] = useState(!isMuted());
   return (
