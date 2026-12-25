@@ -49,8 +49,9 @@ timers, resume tokens or the rate limits.
   strings, the prompts, the safety quips, the trivia questions and the
   fallback player name). Add it to `RTL_LANGS` in `client/src/i18n/index.tsx`
   if it reads right to left.
-- **A game mode.** Implement `GameEngine`, register it in `GAME_TYPES` and in
-  `Room.startGame`, and add its views, strings and tests. Engines talk to the
+- **A game mode.** Implement `GameEngine`, register it in `GAME_TYPES`, in
+  `Room.startGame` and in `Room.fromSnapshot` (or its games end with a
+  restart), and add its views, strings and tests. Engines talk to the
   room only through `EngineContext`, which is what lets tests drive them with
   a fake clock.
 

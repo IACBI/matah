@@ -63,9 +63,10 @@ npm ci
 npm run dev
 ```
 
-The server listens on port 3001 and the client on 5173. Open
-`http://localhost:5173` to host, and the LAN address printed in the terminal on
-each phone to join.
+The server listens on port 3001 and the client on 5173. The terminal prints a
+LAN address such as `http://192.168.1.20:5173`; open it on the host screen as
+well as on the phones. The lobby's QR code repeats the address the host opened,
+and a phone cannot reach `localhost`.
 
 To deploy, one Node service serves both the Socket.IO server and the built
 client:
@@ -87,7 +88,7 @@ client:
 | `npm start` | Run the compiled production server |
 | `npm test` | Server unit and integration suites plus client component tests |
 | `npm run test:coverage:server` | Enforce 93% line / 80% branch coverage on the server |
-| `npm run test:coverage:client` | Enforce 62% line / 70% branch coverage on the client |
+| `npm run test:coverage:client` | Enforce 85% line / 80% branch coverage on the client |
 | `npm run test:smoke` | Multiplayer smoke suite against the compiled server |
 | `npm run test:browser` | Real Chromium: multiplayer, pause, Bluff, responsive, RTL and axe checks |
 | `npm run test:load` | 60-second, 25-room bounded load and leak check |
@@ -112,9 +113,9 @@ also needs Chromium: `npx playwright install chromium`.
 | `MATAH_STATS_TOKEN` | No | At least 24 characters. Turns on `GET /stats` (counts and memory only, no room, player or address) for a caller sending `Authorization: Bearer <token>`. Treat it as a secret. |
 
 Twelve `MATAH_RL_*` variables tune the rate limits and the connection and room
-ceilings. The defaults are sized for a whole household behind one address; the
-full list and the reasoning behind each default are in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#rate-limiting).
+ceilings. The defaults are sized for a shared address such as a mobile carrier's
+NAT, not for a single household; the full list and the reasoning behind each
+default are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#rate-limiting).
 
 Run exactly one instance. Rooms live in that process's memory, and two
 instances would neither share rooms nor share a snapshot key safely. Render's
@@ -164,11 +165,11 @@ bağlantısı kopan bir telefon geri döndüğünde tam kaldığı yerden devam 
 ### Özellikler
 
 - Üç oyun modu, 14 dilin hepsinde: her dilde 40 Quiplash sorusu ve 32 bilgi sorusu.
-- Bağlantısı kopan oyuncu, kişiye özel ve tek kullanımlık bir devam anahtarıyla koltuğunu, oyunu ve yarım kalan cevabını geri alır.
+- Bağlantısı kopan oyuncu, kişiye özel ve tek kullanımlık bir devam anahtarıyla koltuğunu, verdiği oyu ve yarım kalan cevabını geri alır.
 - Bir kayıt deposu ayarlandığında oyunlar sunucunun yeniden başlamasından sağ çıkar. Odalar kapanışta ve birkaç saniyede bir kaydedilir; bir deploy ya da çökme en fazla son birkaç anı kaybettirir. Sunucu yeniden başlarken telefonlar bilgilendirilir ve kendiliğinden geri bağlanır.
-- Host araçları: duraklatma ve devam ettirme, sonraki aşamaya geçme, oyunu erken bitirme, oyun uzunluğunu ayarlama, oyuncu çıkarma ve oyuncuları koltuk ile izleyiciler arasında taşıma.
+- Host araçları: duraklatma ve devam ettirme, sonraki aşamaya geçme, oyunu erken bitirme, oyun uzunluğunu ayarlama, oyuncu çıkarma ve oyuncuları koltuklar ile seyirciler arasında taşıma.
 - Özel içerik paketleri: host en fazla 30 Quiplash sorusu ya da Bilgi Yarışması ve Blöf için en fazla 12 bilgi sorusu yapıştırır; bunlar hazır sorulardan önce oynanır. Bir bilgi sorusu tek satırdır: `soru | doğru cevap | yanlış | yanlış | yanlış`. Tablodan kopyalanan bir satır olduğu gibi çalışır.
-- Geç gelenler ve dolu odaya katılanlar izleyici olarak oyunu takip eder, Quiplash'te yine oy kullanır.
+- Geç gelenler ve dolu odaya katılanlar seyirci olarak oyunu takip eder, Quiplash'te yine oy kullanır.
 - Skor tablosu oyunun en iyi anlarını ve oturum boyunca biriken sıralamayı gösterir; paylaş butonu kısa bir özeti telefonun paylaşım menüsüne ya da panoya gönderir.
 - Quiplash sonuçları kimin hangi cevaba oy verdiğini gösterir. Emoji tepkileri host ekranında uçuşur.
 - Hız sınırları, bağlantı ve oda tavanları, origin kontrolü, Helmet/CSP ve her yerde temizlenmiş girdi. Ayrıntılar [SECURITY.md](SECURITY.md) içinde.
@@ -186,9 +187,9 @@ npm ci
 npm run dev
 ```
 
-Sunucu 3001, istemci 5173 portunu dinler. Host olmak için
-`http://localhost:5173` adresini, katılmak için de terminalde yazan yerel ağ
-adresini her telefonda aç.
+Sunucu 3001, istemci 5173 portunu dinler. Terminalde `http://192.168.1.20:5173`
+gibi bir yerel ağ adresi yazar; onu hem host ekranında hem de telefonlarda aç.
+Lobideki QR kod host'un açtığı adresi taşır, telefonlar `localhost`'a ulaşamaz.
 
 Yayına alırken tek bir Node servisi hem Socket.IO sunucusunu hem de derlenmiş
 istemciyi sunar:
@@ -210,8 +211,8 @@ istemciyi sunar:
 | `npm start` | Derlenmiş üretim sunucusunu çalıştırır |
 | `npm test` | Sunucu unit ve entegrasyon testleri ile istemci bileşen testleri |
 | `npm run test:coverage:server` | Sunucuda %93 satır / %80 dal kapsamını zorunlu tutar |
-| `npm run test:coverage:client` | İstemcide %62 satır / %70 dal kapsamını zorunlu tutar |
-| `npm run test:smoke` | Derlenmiş sunucuya karşı çok oyunculu smoke testleri |
+| `npm run test:coverage:client` | İstemcide %85 satır / %80 dal kapsamını zorunlu tutar |
+| `npm run test:smoke` | Derlenmiş sunucu üzerinde çok oyunculu smoke testleri |
 | `npm run test:browser` | Gerçek Chromium'da çok oyunculu, duraklatma, Blöf, duyarlı tasarım, RTL ve axe kontrolleri |
 | `npm run test:load` | 60 saniyelik, 25 odalık sınırlı yük ve sızıntı testi |
 | `npm run lint` · `npm run typecheck` | Tüm workspace'lerde ESLint ve TypeScript |
@@ -223,27 +224,27 @@ Chromium da gerekir: `npx playwright install chromium`.
 
 | Değişken | Zorunlu | Amacı |
 |----------|---------|-------|
-| `PUBLIC_ORIGIN` | Üretimde | Bağlanmasına izin verilen tam genel origin, örneğin `https://game.example.com`. Joker karakter kullanılmaz. Üretimde `https` gerekir; yalnızca `127.0.0.1` istisnadır. |
+| `PUBLIC_ORIGIN` | Üretimde | Bağlanmasına izin verilen genel origin, birebir yazılmalı; örneğin `https://game.example.com`. Joker karakter kullanılmaz. Üretimde `https` gerekir; yalnızca `127.0.0.1` istisnadır. |
 | `NODE_ENV` | Üretimde | `production`, statik dosya sunmayı ve üretim origin kontrolünü açar. |
 | `ALLOWED_ORIGINS` | Hayır | Staging alan adları için virgülle ayrılmış ek tam origin'ler. |
 | `PORT` | Hayır | HTTP portu, varsayılan `3001`. |
-| `MATAH_REDIS_URL` | Hayır | `redis://` ya da `rediss://` adresi. Odaların kaydı buraya alınır, böylece oyunlar yeniden başlatmadan sağ çıkar. Bir sır gibi sakla. |
+| `MATAH_REDIS_URL` | Hayır | `redis://` ya da `rediss://` adresi. Odaların kaydı buraya alınır, böylece oyunlar yeniden başlatmadan sağ çıkar. Gizli tut. |
 | `MATAH_SNAPSHOT_FILE` | Hayır | Aynı kayıtlar için bir dosya yolu; kalıcı diski olan sunucular içindir. İkisi de ayarlıysa `MATAH_REDIS_URL` kullanılır. |
 | `MATAH_SNAPSHOT_KEY` | Hayır | Kaydın Redis anahtarı, varsayılan `matah:snapshot`. |
 | `MATAH_SNAPSHOT_INTERVAL_MS` | Hayır | Değişen odaların ne sıklıkla kaydedileceği, varsayılan `15000`. `1000`'den küçük değerler yok sayılır. |
 | `MATAH_TRUST_PROXY_HOPS` | Üretimde zorunlu | İnternet ile sunucu arasında kaç proxy olduğu. Üretimde bu değer verilmeden sunucu açılmaz: tek bir ters proxy arkasındaysan `1`, istemciler doğrudan bağlanıyorsa `0` (böylece sahte bir `X-Forwarded-For` yok sayılır). Üretim dışında varsayılan `1`. Adres başına sınırlar buna dayanır; bkz. [SECURITY.md](SECURITY.md#deployment-guidance). |
-| `MATAH_STATS_TOKEN` | Hayır | En az 24 karakter. `Authorization: Bearer <token>` gönderen çağıranlar için `GET /stats` ucunu açar (yalnızca sayılar ve bellek; oda, oyuncu ya da adres yok). Bir sır gibi sakla. |
+| `MATAH_STATS_TOKEN` | Hayır | En az 24 karakter. `Authorization: Bearer <token>` gönderen çağıranlar için `GET /stats` ucunu açar (yalnızca sayılar ve bellek; oda, oyuncu ya da adres yok). Gizli tut. |
 
 On iki `MATAH_RL_*` değişkeni hız sınırlarını, bağlantı ve oda tavanlarını
-ayarlar. Varsayılanlar tek bir adresin arkasındaki bütün bir ev için
-hesaplanmıştır; tam liste ve her varsayılanın gerekçesi
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#rate-limiting) içinde.
+ayarlar. Varsayılanlar tek bir eve göre değil, mobil operatör NAT'ı gibi çok
+kişinin paylaştığı adreslere göre seçildi; tam liste ve her varsayılanın
+gerekçesi [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#rate-limiting) içinde.
 
-Tam olarak bir instance çalıştır. Odalar o sürecin belleğinde yaşar; iki
+Yalnızca tek bir instance çalıştır. Odalar o sürecin belleğinde yaşar; iki
 instance ne odaları paylaşır ne de aynı kayıt anahtarını güvenle kullanabilir.
 Render'ın ücretsiz planı ve çoğu konteyner deploy sırasında diskini kaybeder,
 bu yüzden orada kayıt dosyası yerine Redis kullan. Yeniden başlatma kalıcılığı
-Redis 7'ye karşı test edildi; `AUTH`, `SELECT`, `GET` ve `SET` komutlarını kabul
+Redis 7 ile test edildi; `AUTH`, `SELECT`, `GET` ve `SET` komutlarını kabul
 eden Redis uyumlu bir servis de aynı şekilde çalışmalı. Kayıtların, sürelerin
 ve devam anahtarlarının yeniden başlatmadan nasıl sağ çıktığı
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#surviving-a-restart) içinde anlatılıyor.
@@ -253,7 +254,7 @@ ve devam anahtarlarının yeniden başlatmadan nasıl sağ çıktığı
 Issue ve pull request'lere açığız. Çalışma akışı ve önce çalıştırılacak
 kontroller [CONTRIBUTING.md](CONTRIBUTING.md) içinde, değişikliklerin kaydı
 [CHANGELOG.md](CHANGELOG.md) içinde. Redis testleri, `MATAH_TEST_REDIS_URL`
-tek kullanımlık bir Redis'i göstermedikçe kendini atlar.
+tek kullanımlık bir Redis'i göstermedikçe atlanır.
 
 Depo üç paketten oluşan bir npm workspace: `shared/` tipleri ve Socket.IO olay
 sözleşmelerini, `server/` her oyun modu için bir motorla birlikte Express ve
