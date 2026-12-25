@@ -25,7 +25,13 @@ export function RestoreScreen({
     <main className="screen center" aria-busy={!stuck}>
       <div className="restore-card">
         <div className={`badge ${stuck ? "error" : "warn"}`} role="status">
-          {stuck ? t("serverUnreachable") : t("restoringSession")}
+          {t(
+            stuck
+              ? "serverUnreachable"
+              : link === "connecting"
+                ? "connecting"
+                : "restoringSession"
+          )}
         </div>
         {notice ? <p className="restore-detail">{t(notice)}</p> : null}
         {stuck ? (

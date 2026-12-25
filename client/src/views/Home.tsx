@@ -83,15 +83,21 @@ export function Home({
     } else setError(t(errorKey(res.error)));
   };
 
+  const alert = error ? (
+    <div className="badge error shake" role="alert">
+      {error}
+    </div>
+  ) : null;
+
   return (
     <main className="screen home fade-in">
       <TopBar />
-      <div className="logo">
+      <h1 className="logo">
         <span className="logo-q">M</span>atah
-      </div>
+      </h1>
       <p className="tagline">{t("tagline")}</p>
 
-      {!connected && (
+      {!connected && !onRetryConnection && (
         <div className="badge warn" role="status">
           {t("connecting")}
         </div>
@@ -209,6 +215,9 @@ export function Home({
               ))}
             </div>
           </fieldset>
+          {/* Beside the button that caused it: below the card it was off-screen
+              on a phone, so a refused join looked like nothing had happened. */}
+          {alert}
           <button
             type="submit"
             className="btn primary big"
@@ -229,11 +238,7 @@ export function Home({
         </form>
       )}
 
-      {error && (
-        <div className="badge error shake" role="alert">
-          {error}
-        </div>
-      )}
+      {mode === "choose" && alert}
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { Avatar } from "../components/Avatar";
 import { ShareButton } from "../components/Results";
 import { IconBack, IconTimer, VerdictRight, VerdictWrong } from "../components/icons";
 import { haptic, playSfx } from "../sound";
+import { useWakeLock } from "../useWakeLock";
 
 const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 const DRAFT_PREFIX = "matah.drafts.";
@@ -51,6 +52,8 @@ interface Props {
   assignment: PlayerAssignment | null;
   secondsLeft: number | null;
   connected: boolean;
+  /** The client has stopped reconnecting; App shows the way out. */
+  unreachable?: boolean;
   leaving: boolean;
   onLeave: () => Promise<void>;
 }
@@ -62,6 +65,7 @@ export function PlayerScreen({
   assignment,
   secondsLeft,
   connected,
+  unreachable = false,
   leaving,
   onLeave,
 }: Props) {
@@ -82,6 +86,10 @@ export function PlayerScreen({
       writeDrafts(code, myPlayerId, {});
     }
   }, [code, myPlayerId, phase, gameType]);
+
+  // A phone that locks itself drops its connection, and the round then moves on
+  // without that player.
+  useWakeLock(connected && !!phase && phase !== "lobby" && phase !== "gameover");
 
   if (!state) {
     return (
@@ -129,7 +137,7 @@ export function PlayerScreen({
   return (
     <main className="screen player">
       <TopBar />
-      {!connected && (
+      {!connected && !unreachable && (
         <div className="reconnect-overlay" role="alert">
           <div className="badge warn">{t("reconnecting")}</div>
         </div>
@@ -184,17 +192,27 @@ export function PlayerScreen({
         </span>
       </header>
 
-      {state.phase === "lobby" && (
+      {state.phase === "lobby" && state.hostConnected && (
         <div className="player-body center fade-in">
-          <h2>{t("ready")}</h2>
+          <h1>{t("ready")}</h1>
           <p className="hint">{t("waitingStart")}</p>
           <div className="pulse-dot" />
         </div>
       )}
 
+      {state.phase === "lobby" && !state.hostConnected && (
+        <div className="player-body center fade-in">
+          <h1>{t("hostAwayTitle")}</h1>
+          <p className="hint">{t("hostAwayHint")}</p>
+          <button className="btn ghost" onClick={leaveGame} disabled={leaving}>
+            {t("exit")}
+          </button>
+        </div>
+      )}
+
       {state.phase === "answering" &&
         (isAudience ? (
-          <AudienceWaitView />
+          <AudienceWaitView canVote={state.gameType === "quiplash"} />
         ) : state.gameType === "quiplash" ? (
           <AnsweringView
             assignment={assignment}
@@ -204,7 +222,12 @@ export function PlayerScreen({
             playerId={myPlayerId}
           />
         ) : state.gameType === "bluff" ? (
-          <BluffWriteView state={state} assignment={assignment} submitted={me?.hasSubmitted} />
+          <BluffWriteView
+            state={state}
+            assignment={assignment}
+            submitted={me?.hasSubmitted}
+            timer={state.pausedRemainingMs === null ? secondsLeft : null}
+          />
         ) : (
           <TriviaAnswerView state={state} submitted={me?.hasSubmitted} />
         ))}
@@ -232,7 +255,7 @@ export function PlayerScreen({
         state.gameType === "bluff" &&
         (isAudience ? (
           <div className="player-body center fade-in">
-            <h2>{t("resultsOnScreen")}</h2>
+            <h1>{t("resultsOnScreen")}</h1>
             <p className="hint">{t("lookAtTv")}</p>
           </div>
         ) : (
@@ -249,14 +272,14 @@ export function PlayerScreen({
 
       {state.phase === "results" && state.gameType === "quiplash" && (
         <div className="player-body center fade-in">
-          <h2>{t("resultsOnScreen")}</h2>
+          <h1>{t("resultsOnScreen")}</h1>
           <p className="hint">{t("lookAtTv")}</p>
         </div>
       )}
 
       {(state.phase === "scoreboard" || state.phase === "gameover") && (
         <div className="player-body center fade-in">
-          <h2>{t("gameOver")}</h2>
+          <h1>{t("gameOver")}</h1>
           {!isAudience && (
             <>
               <p className="big-score bounce-in">{me?.score ?? 0}</p>
@@ -297,12 +320,13 @@ export function PlayerScreen({
   );
 }
 
-function AudienceWaitView() {
+/** Spectators only get to vote in Quiplash; elsewhere the show is on the TV. */
+function AudienceWaitView({ canVote = false }: { canVote?: boolean }) {
   const { t } = useI18n();
   return (
     <div className="player-body center fade-in">
-      <h2>{t("enjoyShow")}</h2>
-      <p className="hint">{t("audienceWaitHint")}</p>
+      <h1>{t("enjoyShow")}</h1>
+      <p className="hint">{t(canVote ? "audienceWaitHint" : "lookAtTv")}</p>
       <div className="pulse-dot" />
     </div>
   );
@@ -409,7 +433,7 @@ function AnsweringView({
   if (allSent) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("sentWaiting")}</h2>
+        <h1>{t("sentWaiting")}</h1>
         <p className="hint">{t("waitingOthersAnswer")}</p>
         <div className="pulse-dot" />
       </div>
@@ -418,7 +442,7 @@ function AnsweringView({
 
   return (
     <div className="player-body fade-in">
-      <h2 className="answer-title">{t("writeFunny")}</h2>
+      <h1 className="answer-title">{t("writeFunny")}</h1>
       {assignment.prompts.map((p) => (
         <div key={p.matchupId} className="answer-block">
           <div className="answer-prompt" id={`prompt-${p.matchupId}`}>
@@ -491,7 +515,7 @@ function VotingView({
   if (!matchup) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("tallyingVotes")}</h2>
+        <h1>{t("tallyingVotes")}</h1>
         <div className="pulse-dot" />
       </div>
     );
@@ -504,7 +528,7 @@ function VotingView({
   if (isAuthor) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("yourMatchup")}</h2>
+        <h1>{t("yourMatchup")}</h1>
         <p className="hint">{t("cantVoteOwn")}</p>
       </div>
     );
@@ -513,7 +537,7 @@ function VotingView({
   if (voted || alreadyVoted) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("voteSaved")}</h2>
+        <h1>{t("voteSaved")}</h1>
         <p className="hint">{t("waitingOthers")}</p>
       </div>
     );
@@ -593,7 +617,7 @@ function TriviaAnswerView({
   if (submitted || picked !== null) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("triviaLocked")}</h2>
+        <h1>{t("triviaLocked")}</h1>
         <p className="hint">{t("waitingOthers")}</p>
         <div className="pulse-dot" />
       </div>
@@ -639,10 +663,12 @@ function BluffWriteView({
   state,
   assignment,
   submitted,
+  timer,
 }: {
   state: RoomState;
   assignment: PlayerAssignment | null;
   submitted?: boolean;
+  timer: number | null;
 }) {
   const { t } = useI18n();
   const q = state.bluff?.question ?? null;
@@ -657,6 +683,33 @@ function BluffWriteView({
     setError("");
   }, [q?.id]);
 
+  // A ref, not `busy`: a tap can race the auto-submit within one render.
+  const inFlight = useRef(false);
+  const send = async () => {
+    const lie = text.trim();
+    if (!q || !lie || sent || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    const res = await emitAck("bluff:lie", { questionId: q.id, text: lie });
+    inFlight.current = false;
+    setBusy(false);
+    if (res.ok) {
+      playSfx("submit");
+      haptic();
+      setSent(true);
+    } else {
+      setError(t(errorKey(res.error)));
+    }
+  };
+  const sendRef = useRef(send);
+  sendRef.current = send;
+
+  // As in Quiplash: a lie typed but not sent goes in before the clock runs out.
+  useEffect(() => {
+    if (timer !== null && timer <= 2) void sendRef.current();
+  }, [timer]);
+
   if (!q) {
     return (
       <div className="player-body center">
@@ -670,28 +723,12 @@ function BluffWriteView({
   if (sent || submitted || serverSays) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("sentWaiting")}</h2>
+        <h1>{t("sentWaiting")}</h1>
         <p className="hint">{t("waitingOthersAnswer")}</p>
         <div className="pulse-dot" />
       </div>
     );
   }
-
-  const send = async () => {
-    const lie = text.trim();
-    if (!lie || busy) return;
-    setBusy(true);
-    setError("");
-    const res = await emitAck("bluff:lie", { questionId: q.id, text: lie });
-    setBusy(false);
-    if (res.ok) {
-      playSfx("submit");
-      haptic();
-      setSent(true);
-    } else {
-      setError(t(errorKey(res.error)));
-    }
-  };
 
   return (
     <form
@@ -701,7 +738,7 @@ function BluffWriteView({
         void send();
       }}
     >
-      <h2 className="answer-title">{t("bluffWriteTitle")}</h2>
+      <h1 className="answer-title">{t("bluffWriteTitle")}</h1>
       <div className="answer-prompt">{q.text}</div>
       <input
         className="input answer-input"
@@ -745,7 +782,7 @@ function BluffPickView({
   if (!q || !view?.options) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("tallyingVotes")}</h2>
+        <h1>{t("tallyingVotes")}</h1>
         <div className="pulse-dot" />
       </div>
     );
@@ -755,7 +792,7 @@ function BluffPickView({
   if (picked || mine?.pickedOptionId || voted) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("bluffPicked")}</h2>
+        <h1>{t("bluffPicked")}</h1>
         <p className="hint">{t("waitingOthers")}</p>
         <div className="pulse-dot" />
       </div>
@@ -836,7 +873,7 @@ function BluffPlayerResult({
   if (!reveal || !verdictReady) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("resultsOnScreen")}</h2>
+        <h1>{t("resultsOnScreen")}</h1>
         <p className="hint">{t("lookAtTv")}</p>
       </div>
     );
@@ -848,7 +885,7 @@ function BluffPlayerResult({
       <div className="verdict-emoji bounce-in">
         {foundTruth ? <VerdictRight /> : <VerdictWrong />}
       </div>
-      <h2>{foundTruth ? t("bluffFoundTruth") : t("bluffFooled")}</h2>
+      <h1>{t(foundTruth ? "bluffFoundTruth" : picked ? "bluffFooled" : "timeUp")}</h1>
       {picked && !picked.isTruth && (
         <p className="hint">
           {picked.authors.length > 0
@@ -891,7 +928,7 @@ function TriviaPlayerResult({
   if (!reveal) {
     return (
       <div className="player-body center fade-in">
-        <h2>{t("resultsOnScreen")}</h2>
+        <h1>{t("resultsOnScreen")}</h1>
         <p className="hint">{t("lookAtTv")}</p>
       </div>
     );
@@ -900,7 +937,7 @@ function TriviaPlayerResult({
   return (
     <div className={`player-body center fade-in result-${correct ? "right" : "wrong"}`}>
       <div className="verdict-emoji bounce-in">{correct ? <VerdictRight /> : <VerdictWrong />}</div>
-      <h2>{correct ? t("triviaRight") : t("triviaWrong")}</h2>
+      <h1>{correct ? t("triviaRight") : t("triviaWrong")}</h1>
       {correct ? (
         <p className="big-score bounce-in">+{mine?.points}</p>
       ) : (

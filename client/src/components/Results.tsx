@@ -83,7 +83,7 @@ export function SessionStandings({
 /** Share a text recap of the game just finished. */
 export function ShareButton({ state, className = "btn ghost" }: { state: RoomState; className?: string }) {
   const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState<"shareCopied" | "shareFailed" | null>(null);
   const resetTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
 
@@ -93,16 +93,16 @@ export function ShareButton({ state, className = "btn ghost" }: { state: RoomSta
       t("shareTitle", { game }),
       buildSummary(state, t, window.location.origin)
     );
-    if (outcome === "copied") {
-      setCopied(true);
+    if (outcome === "copied" || outcome === "failed") {
+      setFeedback(outcome === "copied" ? "shareCopied" : "shareFailed");
       window.clearTimeout(resetTimer.current);
-      resetTimer.current = window.setTimeout(() => setCopied(false), 2_000);
+      resetTimer.current = window.setTimeout(() => setFeedback(null), 2_000);
     }
   };
 
   return (
     <button type="button" className={`${className} share-btn`} onClick={() => void share()}>
-      <IconShare /> {copied ? t("shareCopied") : t("shareResults")}
+      <IconShare /> {t(feedback ?? "shareResults")}
     </button>
   );
 }

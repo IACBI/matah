@@ -130,7 +130,6 @@ export function App() {
   const rejoinRef = useRef<() => void>(() => {});
   const gaveUpRef = useRef(false);
   const restartingRef = useRef(false);
-  const [retryToken, setRetryToken] = useState(0);
   const secondsLeft = useCountdown(roomState);
   const connected = link === "live";
 
@@ -158,6 +157,9 @@ export function App() {
         restartingRef.current = false;
         setNotice((current) => (current === "serverRestarting" ? undefined : current));
         setLink("live");
+        // Left while offline: the server never heard it, and recovery has just
+        // put this socket back in the seat.
+        if (socket.recovered) void emitAck("room:leave");
         return;
       }
       if (restoredSocketId.current === socket.id) {
@@ -210,7 +212,12 @@ export function App() {
     };
     rejoinRef.current = () => void tryRejoin();
 
-    const onState = (state: RoomState) => setRoomState(state);
+    const onState = (state: RoomState) => {
+      // A broadcast from the previous room can still be in flight after moving on.
+      const current = initialSession.current;
+      if (current && state.code !== current.code) return;
+      setRoomState(state);
+    };
     const onAssignment = (nextAssignment: PlayerAssignment) =>
       setAssignment(nextAssignment);
     const onConnect = () => {
@@ -233,6 +240,7 @@ export function App() {
     };
     const onKicked = () => resetToHome("kickedNotice");
     const onSessionReplaced = () => resetToHome("sessionReplacedNotice");
+    const onClosed = () => resetToHome("errSessionExpired");
     // Announced before the server closes sockets. The room is saved server-side,
     // so the stored session stays and the rejoin on reconnect does the rest.
     const onServerRestarting = (acknowledge?: () => void) => {
@@ -248,6 +256,7 @@ export function App() {
     socket.io.on("reconnect_failed", onGaveUp);
     socket.on("room:kicked", onKicked);
     socket.on("room:session-replaced", onSessionReplaced);
+    socket.on("room:closed", onClosed);
     socket.on("room:server-restarting", onServerRestarting);
     if (socket.connected) void tryRejoin();
 
@@ -259,9 +268,10 @@ export function App() {
       socket.io.off("reconnect_failed", onGaveUp);
       socket.off("room:kicked", onKicked);
       socket.off("room:session-replaced", onSessionReplaced);
+      socket.off("room:closed", onClosed);
       socket.off("room:server-restarting", onServerRestarting);
     };
-  }, [resetToHome, retryToken]);
+  }, [resetToHome]);
 
   // Without this, a stored session plus an unreachable server left the app on
   // a bare spinner forever: no timeout, no error, no way back.
@@ -289,8 +299,22 @@ export function App() {
     setLink(socket.connected ? "restoring" : "connecting");
     if (!socket.connected) socket.connect();
     else rejoinRef.current();
-    setRetryToken((value) => value + 1);
   }, []);
+
+  // A phone that was locked or out of coverage has used up socket.io's retries by
+  // the time it is back. Its return is the best moment to try again unasked.
+  useEffect(() => {
+    if (link !== "unreachable") return undefined;
+    const retryWhenBack = () => {
+      if (document.visibilityState === "visible" && gaveUpRef.current) retry();
+    };
+    window.addEventListener("online", retryWhenBack);
+    document.addEventListener("visibilitychange", retryWhenBack);
+    return () => {
+      window.removeEventListener("online", retryWhenBack);
+      document.removeEventListener("visibilitychange", retryWhenBack);
+    };
+  }, [link, retry]);
 
   const enterRoom = (nextRole: RoomRole, result: SessionResult) => {
     const session: StoredSession = {
@@ -303,6 +327,7 @@ export function App() {
     writeSession(session);
     clearJoinCode();
     setNotice(undefined);
+    setRoomState((current) => (current?.code === result.code ? current : null));
     setRole(nextRole);
     setCode(result.code);
     setMyPlayerId(result.playerId);
@@ -365,6 +390,12 @@ export function App() {
   }, []);
 
   if (role === "home") {
+    // Home would offer to open a second room while the first is on its way back.
+    if (initialSession.current && (link === "connecting" || link === "restoring")) {
+      return (
+        <RestoreScreen link={link} notice={notice} onRetry={retry} onLeave={leave} />
+      );
+    }
     return (
       <Home
         onEnter={enterRoom}
@@ -405,6 +436,7 @@ export function App() {
             state={roomState}
             secondsLeft={secondsLeft}
             connected={connected}
+            unreachable={link === "unreachable"}
             leaving={leaving}
             onLeave={leave}
           />
@@ -416,6 +448,7 @@ export function App() {
             assignment={assignment}
             secondsLeft={secondsLeft}
             connected={connected}
+            unreachable={link === "unreachable"}
             leaving={leaving}
             onLeave={leave}
           />

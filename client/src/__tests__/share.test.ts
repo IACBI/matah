@@ -36,6 +36,19 @@ describe('buildSummary', () => {
       'Play Matah: https://matah.example',
     ]);
   });
+
+  it('gives tied players the same place', () => {
+    const text = buildSummary(
+      roomState({
+        phase: 'gameover',
+        gameType: 'trivia',
+        players: [player('p1', { score: 900 }), player('p2', { score: 900 }), player('p3', { score: 100 })],
+      }),
+      t,
+      'https://matah.example',
+    );
+    expect(text.split('\n').slice(1, 4)).toEqual(['🥇 P1 — 900', '🥇 P2 — 900', '🥉 P3 — 100']);
+  });
 });
 
 describe('shareSummary', () => {

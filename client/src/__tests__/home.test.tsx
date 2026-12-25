@@ -36,5 +36,8 @@ describe('Home', () => {
 
     await user.click(screen.getByRole('button', { name: /^join$/i }));
     expect(screen.getByRole('alert').textContent).toMatch(/name.*room code.*required/i);
+    // Below the card the message is off-screen on a phone.
+    const submit = screen.getByRole('button', { name: /^join$/i });
+    expect(submit.previousElementSibling).toBe(screen.getByRole('alert'));
   });
 });
