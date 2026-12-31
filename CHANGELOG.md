@@ -6,6 +6,60 @@ Notable project changes are recorded here. Matah follows the structure of
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+A new look, new sound, and a proper reveal after every Quiplash vote. No
+configuration changes are needed.
+
+### Added
+
+- Each Quiplash vote now ends with its own reveal on the TV: who wrote both
+  answers, who voted for which, and the points. An answer that takes every vote
+  gets the "Matah!" stamp. Authors see their own result on their phone.
+- Answers show up on the TV as face-down slips while the room is still writing.
+- Trivia results keep the question on screen, and the scoreboard counts up from
+  last place to first.
+- A quiet music loop on the host screen while answers are being written.
+
+### Changed
+
+- The whole interface is redrawn as a card table: green felt, cream paper for
+  everything players write, larger text, and one type scale that grows with the
+  screen, so a 4K TV and a laptop show the same layout.
+- Sound effects are rebuilt with softer voices in a single key, timed to land
+  with the animations.
+- Animations play when something happens and then stop. Avatars, medals and
+  icons no longer move while people are reading.
+- On phones the timer is a bar across the header, and waiting screens show the
+  player's avatar.
+- The clock turns red only when someone still has something to do.
+- Matchups are played in a random order, so a reveal gives no hint about who
+  wrote the next one.
+
+### Fixed
+
+- The scoreboard no longer runs off the bottom of a TV when there are
+  highlights, and Bluff answers no longer run off the bottom of a phone.
+- If the host pauses the game and leaves, the stand-in player can resume it.
+  Until now nobody could.
+- Removing a player also removes what they wrote from Bluff options, results and
+  the best moments of the game.
+- The Start button no longer counts people the host sent to the audience.
+- After a server restart, a Quiplash vote that was already complete closes as soon
+  as everyone is back instead of running out the clock.
+- Ending a Quiplash game mid-round keeps the points already shown on the TV, and
+  someone leaving after a reveal no longer changes them.
+- Reactions reach the TV on the final screen too, and stay visible when the
+  device asks for reduced motion.
+- Phones that come back after everyone was offline no longer show the previous
+  round's prompts.
+
+### Security
+
+- A socket that floods the server with messages that ask for no reply is now
+  disconnected; those were not counted by any limit.
+- Reactions are sent to the host screen only instead of to every phone.
+
 ## [0.3.2] - 2026-12-25
 
 A small layout fix for phones. No configuration changes are needed.
