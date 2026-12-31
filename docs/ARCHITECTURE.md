@@ -22,7 +22,8 @@ The server is authoritative. Clients render `RoomState` and submit commands;
 they never decide membership, phase transitions, scores, answer ownership, or
 deadlines. A monotonically increasing `phaseId` makes control commands
 single-use. `phaseEndsAt` and `serverNow` let browsers render smooth local
-countdowns without a room-wide state broadcast every second.
+countdowns without a room-wide state broadcast every second, and `phaseTotalMs`
+tells them how full the timer ring should be, even after a reload.
 
 This design deliberately has no database, Redis adapter, or cross-instance
 coordination. Deploy exactly one instance: horizontal replicas would diverge
@@ -242,7 +243,9 @@ operational tuning as the limits above.
 - CSP allows scripts, connections, fonts, and images only from the application
   origin (plus inline application styles and data images where required).
 - Room create and join limits use fixed, bounded IP windows. Gameplay uses a
-  bounded per-socket limiter; reactions also have socket and room limits.
+  bounded per-socket limiter; reactions also have socket and room limits, and go
+  to the host screen only. A socket that sends more than 50 messages a second of
+  any kind, after a burst of 200, is disconnected.
 - Names and answers are NFC-normalized, stripped of control/bidirectional
   formatting characters, and truncated on Unicode code-point boundaries. The
   one exception is a zero-width joiner or non-joiner between two characters it
@@ -254,7 +257,12 @@ operational tuning as the limits above.
   shuffled once per matchup so that neither submission order nor the canned
   safety quips sitting last identifies an author. Round pairings are shuffled
   too, so a matchup's index cannot be read against the broadcast roster.
-  Authorship is revealed after voting.
+  Authorship is revealed one matchup at a time, once its vote has closed. The
+  matchups are played in a shuffled order as well: in seating order, each reveal
+  would name one author of the next pair. Everyone writes in exactly two
+  matchups, so by the last vote of a round a careful player can still work out
+  which two people wrote it, though not who wrote which answer. That is the
+  accepted price of settling each vote in front of the room.
 - While quiplash is answering or voting, per-player `hasSubmitted` and
   `hasVoted` are replaced by the aggregate counts in `RoomState.progress`:
   whoever has not answered wrote the canned quip on screen, and the connected
@@ -279,8 +287,14 @@ Tests supply fake clocks and deterministic content controls through that
 boundary.
 
 Quiplash keeps answer ownership private during voting, includes connected
-audience voters, and enforces a three-second minimum voting display. Once a
-round's voting is over, its results name who voted for each answer. While fewer than three players are online between rounds, the results screen is held up to three extra times before the game ends to the scoreboard. Trivia
+audience voters, and enforces a three-second minimum voting display. When a vote
+closes, the phase stays `voting` for five more seconds with `activeMatchup` empty
+and `matchupReveal` naming the authors, the voters and the points. A matchup
+nobody voted on skips that step. The points shown there are awarded together when
+the round's results open, or on the spot if the host ends the game first.
+They are fixed at the reveal: a voter or author who leaves later does not change
+what the room has already seen.
+While fewer than three players are online between rounds, the results screen is held up to three extra times before the game ends to the scoreboard. Trivia
 shuffles each question's options server-side, accepts integer indexes only,
 clamps elapsed time to the question window, and applies deterministic
 streak/final multipliers. Rematches reuse settings while avoiding the
@@ -296,7 +310,8 @@ every author. When too few lies arrive, the question's own wrong trivia
 options fill in as house decoys. A player can never pick their own lie; the
 private assignment tells each phone which option that is. Finding the truth
 scores 500, and each player fooled scores 250, split between that lie's authors with the remainder going to the earliest of them,
-both doubled on the final question.
+both doubled on the final question. If an author is removed, their option stays,
+because others may have picked it, but its text is swapped for a house decoy.
 
 ### Pausing
 
@@ -390,6 +405,26 @@ slot is never left unfillable: prefer a prompt unused this game and unseen
 by both authors, then unseen by both authors, then unseen by one, then
 anything left. Pairing happens before prompt selection each round, so the
 ranking can see who will actually author each matchup.
+
+## Host screen, sound and motion
+
+The TV has no input of its own during a game, so everything it plays is derived
+from the difference between two `RoomState` broadcasts (`useHostSounds`). The
+first state after a reload describes the present and makes no sound.
+
+A reveal is a short sequence: votes arrive, a drum roll swells, the verdict lands.
+The delays live in `client/src/timing.ts` and are read by both the animations and
+the sound cues, which keeps them together. The server knows nothing about them;
+its stage lengths only have to be long enough.
+
+Sounds are synthesized in `client/src/sound.ts`. Every voice shares one key and
+one compressor, so overlapping cues stay in tune and do not clip.
+
+Styles are split by screen under `client/src/styles/`. Sizes are in `rem`, and on
+wide host screens the root font size follows the viewport, which is why the
+layout is the same on a laptop and a 4K TV. The resting style of an animated
+element is always its final state, so `prefers-reduced-motion` can switch
+animation off without hiding anything.
 
 ## Two things deliberately left alone
 

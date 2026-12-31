@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Reaction } from "../../../shared/src/index";
 import { REACTIONS } from "../../../shared/src/index";
 import { socket, emitAck } from "../socket";
@@ -11,6 +11,16 @@ import { haptic, playSfx } from "../sound";
 interface FloatingReaction extends Reaction {
   key: number;
   left: number; // vw offset so emojis don't stack on one column
+  sway: number; // rem it drifts sideways on the way up
+}
+
+/** A roomful of reactions should sound like a few pops, not a buzz. */
+const POP_EVERY_MS = 130;
+
+/** Along the two edges of the screen, so nobody's answer is covered while it is read. */
+function edgeColumn(): number {
+  const fromEdge = 0.5 + Math.random() * 4;
+  return Math.random() < 0.5 ? fromEdge : 93 - fromEdge;
 }
 
 /** Host-screen overlay: emojis sent by players float up and fade out. */
@@ -18,6 +28,7 @@ export function ReactionOverlay() {
   const [items, setItems] = useState<FloatingReaction[]>([]);
   const nextKey = useRef(0);
   const timers = useRef<Set<number>>(new Set());
+  const lastPop = useRef(-Infinity);
 
   useEffect(() => {
     const pending = timers.current;
@@ -25,8 +36,13 @@ export function ReactionOverlay() {
       const key = nextKey.current++;
       setItems((list) => [
         ...list.slice(-30), // cap concurrent floats
-        { ...r, key, left: 8 + Math.random() * 84 },
+        { ...r, key, left: edgeColumn(), sway: (Math.random() - 0.5) * 3 },
       ]);
+      const now = performance.now();
+      if (now - lastPop.current >= POP_EVERY_MS) {
+        lastPop.current = now;
+        playSfx("react");
+      }
       // Matches the float-up animation duration below. Tracked so leaving the
       // host screen during a reaction storm doesn't leave dozens of timers
       // setting state on an unmounted component.
@@ -50,7 +66,7 @@ export function ReactionOverlay() {
         <span
           key={i.key}
           className="reaction-float"
-          style={{ left: `${i.left}vw` }}
+          style={{ left: `${i.left}vw`, "--sway": `${i.sway}rem` } as CSSProperties}
         >
           <ReactionIcon id={i.emoji} className="reaction-emoji" />
           <span className="reaction-sender">
@@ -77,6 +93,7 @@ const REACTION_LABELS: Record<(typeof REACTIONS)[number], TKey> = {
 export function ReactionBar() {
   const { t } = useI18n();
   const [cooling, setCooling] = useState(false);
+  const [lastSent, setLastSent] = useState("");
   const coolTimer = useRef(0);
 
   useEffect(() => () => window.clearTimeout(coolTimer.current), []);
@@ -85,6 +102,7 @@ export function ReactionBar() {
     // Show the cooldown rather than silently swallowing the tap.
     if (cooling) return;
     setCooling(true);
+    setLastSent(emoji);
     coolTimer.current = window.setTimeout(() => setCooling(false), SEND_COOLDOWN_MS);
     playSfx("click");
     haptic(8);
@@ -96,7 +114,7 @@ export function ReactionBar() {
       {REACTIONS.map((emoji) => (
         <button
           key={emoji}
-          className="reaction-btn"
+          className={`reaction-btn ${cooling && emoji === lastSent ? "sent" : ""}`}
           onClick={() => send(emoji)}
           disabled={cooling}
           // Each button sends a different reaction, so each needs its own name.

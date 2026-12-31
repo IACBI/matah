@@ -6,6 +6,8 @@ vi.mock('../socket', () => ({
   emitAck: vi.fn(),
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   setMuted: vi.fn(),
   isMuted: vi.fn(() => false),

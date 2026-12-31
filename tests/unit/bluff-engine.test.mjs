@@ -317,6 +317,24 @@ test('a kicked author leaves their lie behind as a pointless decoy', () => {
   assert.equal(h.phases.at(-1), 'results', 'the remaining pickers finish the question');
   const option = h.engine.serialize().bluff.reveal.options.find((o) => o.optionId === kicked);
   assert.deepEqual(option.authors, []);
+  assert.doesNotMatch(JSON.stringify(h.engine.serialize()), /Kicked lie/, 'their words are gone');
+});
+
+test('kicking an author on the reveal removes their words there and from the highlights', () => {
+  const h = harness(2);
+  h.engine.start();
+  const qid = h.questionId();
+  h.engine.handleLie('p1', qid, 'Kicked lie');
+  h.engine.handleLie('p2', qid, 'Kept lie');
+  h.engine.handleLie('p3', qid, 'Third lie');
+  h.engine.handlePick('p1', qid, h.optionFor('Kept lie'));
+  h.engine.handlePick('p2', qid, h.optionFor('Kicked lie'));
+  h.engine.handlePick('p3', qid, h.optionFor('Kicked lie'));
+  assert.equal(h.engine.highlights().length, 2);
+  h.players.splice(0, 1);
+  h.engine.handlePlayerRemoved('p1');
+  assert.doesNotMatch(JSON.stringify(h.engine.serialize()), /Kicked lie/);
+  assert.deepEqual(h.engine.highlights().map((entry) => entry.text), ['Kept lie']);
 });
 
 test('a snapshot restores mid-pick and the game carries on', () => {

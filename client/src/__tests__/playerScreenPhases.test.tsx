@@ -8,6 +8,8 @@ vi.mock('../socket', () => ({
   emitAck: (...args: unknown[]) => emitAck(...args),
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -79,13 +81,16 @@ describe('PlayerScreen header', () => {
   });
 
   it('marks the timer as dangerous in the last five seconds', () => {
-    const { unmount } = renderPlayer(roomState({ players: [player(ME)] }), {
-      secondsLeft: 9,
+    const writing = roomState({
+      phase: 'answering',
+      gameType: 'quiplash',
+      players: [player(ME)],
     });
+    const { unmount } = renderPlayer(writing, { secondsLeft: 9 });
     expect(screen.getByRole('timer').className).not.toMatch(/danger/);
     unmount();
 
-    renderPlayer(roomState({ players: [player(ME)] }), { secondsLeft: 4 });
+    renderPlayer(writing, { secondsLeft: 4 });
     expect(screen.getByRole('timer').className).toMatch(/danger/);
   });
 
@@ -93,7 +98,7 @@ describe('PlayerScreen header', () => {
     renderPlayer(
       roomState({
         players: [player('p1')],
-        audience: [{ id: ME, name: 'ME', avatar: 'fox', connected: true, hasVoted: false }],
+        audience: [{ id: ME, name: 'ME', avatar: 'fox', connected: true, hasVoted: false, benched: false }],
       }),
     );
     expect(screen.getByText(/audience/i)).not.toBeNull();
@@ -272,7 +277,7 @@ describe('PlayerScreen quiplash answering', () => {
         phase: 'answering',
         gameType: 'quiplash',
         players: [player('p1'), player('p2'), player('p3')],
-        audience: [{ id: ME, name: 'ME', avatar: 'fox', connected: true, hasVoted: false }],
+        audience: [{ id: ME, name: 'ME', avatar: 'fox', connected: true, hasVoted: false, benched: false }],
       }),
       { assignment },
     );
@@ -301,6 +306,7 @@ describe('PlayerScreen quiplash voting', () => {
               { answerId: 'a2', text: 'Two' },
             ],
           },
+          matchupReveal: null,
           lastResults: null,
         },
       }),
@@ -333,6 +339,7 @@ describe('PlayerScreen quiplash voting', () => {
             prompt,
             answers: answers.map((text, i) => ({ answerId: `${id}-${i}`, text })),
           },
+          matchupReveal: null,
           lastResults: null,
         },
       });
@@ -444,9 +451,9 @@ describe('PlayerScreen trivia result', () => {
     });
   }
 
-  it('celebrates a scoring answer', () => {
+  it('celebrates a scoring answer', async () => {
     renderPlayer(revealState(120));
-    expect(screen.getByText('+120')).not.toBeNull();
+    expect(await screen.findByText('+120')).not.toBeNull();
   });
 
   it('shows the right answer to a player who missed it', () => {
@@ -501,9 +508,27 @@ describe('PlayerScreen endgame', () => {
     });
   }
 
-  it('shows the final score', () => {
+  it('gives the medal by score, not by who joined first', () => {
+    const board = (mine: number) =>
+      roomState({
+        phase: 'scoreboard',
+        gameType: 'quiplash',
+        players: [
+          player(ME, { score: mine }),
+          player('p2', { score: 200 }),
+          player('p3', { score: 300 }),
+          player('p4', { score: 400 }),
+        ],
+      });
+    const last = renderPlayer(board(100));
+    expect(last.container.querySelector('.my-medal')).toBeNull();
+    last.unmount();
+    expect(renderPlayer(board(900)).container.querySelector('.my-medal')).not.toBeNull();
+  });
+
+  it('shows the final score', async () => {
     renderPlayer(endState('scoreboard'));
-    expect(screen.getByText('450')).not.toBeNull();
+    expect(await screen.findByText('450')).not.toBeNull();
   });
 
   it('offers a rematch only to the stand-in controller', () => {
@@ -670,6 +695,7 @@ describe('PlayerScreen reconnect during voting', () => {
               { answerId: `${matchupId}-b`, text: 'Second' },
             ],
           },
+          matchupReveal: null,
           lastResults: null,
         },
       });

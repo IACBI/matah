@@ -101,6 +101,8 @@ export interface GameEngine {
   serialize(): EngineView;
   /** The game's best moments, for the scoreboard. */
   highlights?(): Highlight[];
+  /** The host is ending the game mid-round: award what players were already shown. */
+  settleEarly?(): void;
   /**
    * What the room's phase timer should run for the engine's current phase.
    * Timers are closures and cannot be saved, so a restored engine hands its

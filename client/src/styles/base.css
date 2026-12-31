@@ -1,0 +1,226 @@
+/* The look: a games table at night. Dark green baize, one warm lamp above it,
+   and everything a player writes sits on it as a slip of cream paper. Ink on
+   paper is what makes answers readable from a sofa, so paper is reserved for
+   the words people came to read; controls stay on the baize. */
+
+/* Room codes only use ASCII; ship one modern Space Mono file and weight. */
+@font-face {
+  font-family: "Space Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("@fontsource/space-mono/files/space-mono-latin-700-normal.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+
+  /* the table */
+  --felt: #10372f;
+  --felt-raised: #1b4b41;
+  --felt-sunken: #0a2721;
+  --ink: #fbf3e1;
+  --ink-dim: #d3ddd0;
+  --muted: #a9c1b5;
+  --line: rgba(251, 243, 225, 0.16);
+  --line-strong: rgba(251, 243, 225, 0.32);
+
+  /* paper */
+  --paper: #faf1dd;
+  --paper-shade: #eadfc6;
+  --paper-ink: #22201a;
+  --paper-muted: #655a45;
+
+  /* signature and suits; the -deep shades are the ones legible on paper */
+  --gold: #f6bd45;
+  --gold-deep: #c98f1d;
+  --on-gold: #2a1d02;
+  --coral: #ff7a5c;
+  --coral-deep: #a63317;
+  --sky: #7cc4f0;
+  --sky-deep: #1f6a99;
+  --pink: #ff9ccb;
+  --pink-deep: #a93a72;
+  --ok: #8fe39f;
+  --ok-deep: #17653a;
+  --danger: #ff9b8a;
+
+  --drop-1: 0 0.125rem 0.25rem rgba(4, 18, 15, 0.35);
+  --drop-2: 0 0.25rem 0.375rem rgba(4, 18, 15, 0.28), 0 0.875rem 1.75rem -0.5rem rgba(4, 18, 15, 0.55);
+
+  /* Non-Latin scripts (Arabic, CJK, Devanagari, Cyrillic) fall back to the
+     user's installed system fonts so all 14 locales render without bundling
+     heavy webfonts. */
+  --font-fallback: system-ui, "Segoe UI", "Noto Sans", "Noto Sans Arabic",
+    "Noto Naskh Arabic", "Noto Sans SC", "Microsoft YaHei", "Noto Sans JP",
+    "Yu Gothic", "Noto Sans KR", "Malgun Gothic", "Noto Sans Devanagari",
+    "Nirmala UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Hanken Grotesk Variable",
+    var(--font-fallback);
+  --font-body: "Hanken Grotesk Variable", var(--font-fallback);
+  --font-code: "Space Mono", ui-monospace, var(--font-fallback);
+
+  --round-card: 0.875rem;
+  --round-control: 0.75rem;
+
+  --settle: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --overshoot: cubic-bezier(0.25, 1.45, 0.45, 1);
+}
+
+/* Every size below is in rem, and on the TV the rem itself follows the screen.
+   A 1366x768 laptop is the 16px reference, so a 1080p or 4K TV shows the same
+   layout, larger, instead of the same pixels lost in empty space. */
+@media (min-width: 1000px) {
+  html:has(.screen.host),
+  html:has(.screen.home) {
+    font-size: max(100%, min(1.171vw, 2.083vh));
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--felt);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+/* The lamp and the nap of the cloth sit behind the content, never over text. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  background: radial-gradient(
+    110% 85% at 50% 30%,
+    rgba(255, 232, 178, 0.13),
+    rgba(255, 232, 178, 0.03) 45%,
+    rgba(3, 14, 11, 0.42) 100%
+  );
+}
+body::after {
+  opacity: 0.09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.6' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+/* Tight tracking suits the Latin display face, but it breaks joined scripts. */
+:is(:lang(ar), :lang(hi)) :not(.code-input, .code-hl, .room-code-pill bdi) {
+  letter-spacing: 0 !important;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+/* The native inputs are hidden inside these, so the ring goes on what shows. */
+.lang-switcher:focus-within .lang-current,
+.avatar-opt:has(input:focus-visible) {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* ---------- Page frame ---------- */
+.screen {
+  --edge: clamp(1rem, 3vw, 2.25rem);
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-block: max(var(--edge), env(safe-area-inset-top))
+    max(var(--edge), env(safe-area-inset-bottom));
+  padding-inline: max(var(--edge), env(safe-area-inset-left))
+    max(var(--edge), env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+}
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1rem;
+  flex: 1;
+}
+
+.logo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 6.5rem;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: var(--gold);
+  text-shadow: 0.04em 0.04em 0 var(--coral-deep);
+  user-select: none;
+  direction: ltr; /* the wordmark stays Latin in Arabic too */
+}
+.logo.small {
+  font-size: 2.125rem;
+}
+.logo-q {
+  display: inline-block;
+  transform: rotate(-7deg);
+  margin-right: 0.02em;
+}
+.hint {
+  color: var(--muted);
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.phase-title {
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+/* Player-written text can be one long unbroken string; without this it pushes
+   its card, and the answer beside it, off the screen. */
+.prompt-big,
+.answer-prompt,
+.vs-card,
+.vote-btn,
+.result-prompt,
+.result-answer,
+.trivia-opt,
+.bluff-option,
+.highlight-text {
+  overflow-wrap: anywhere;
+}

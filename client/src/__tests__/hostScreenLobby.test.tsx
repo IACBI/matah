@@ -10,6 +10,8 @@ vi.mock('../socket', () => ({
   socket: { on: vi.fn(), off: vi.fn() },
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -262,7 +264,7 @@ describe('HostScreen header', () => {
       roomState({
         players: THREE,
         audience: [
-          { id: 'a1', name: 'A1', avatar: 'fox', connected: true, hasVoted: false },
+          { id: 'a1', name: 'A1', avatar: 'fox', connected: true, hasVoted: false, benched: false },
         ],
       }),
     );
@@ -302,8 +304,17 @@ describe('HostScreen header', () => {
   });
 
   it('marks the clock as dangerous in the last five seconds', () => {
-    renderHost(roomState({ players: THREE }), { secondsLeft: 3 });
+    renderHost(roomState({ phase: 'answering', gameType: 'quiplash', players: THREE }), {
+      secondsLeft: 3,
+    });
     expect(screen.getByRole('timer').className).toMatch(/danger/);
+  });
+
+  it('stays calm when the clock only moves the show along', () => {
+    renderHost(roomState({ phase: 'scoreboard', gameType: 'quiplash', players: THREE }), {
+      secondsLeft: 3,
+    });
+    expect(screen.getByRole('timer').className).not.toMatch(/danger/);
   });
 
   it('asks before the host abandons a game in progress', async () => {

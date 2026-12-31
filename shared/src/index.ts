@@ -77,6 +77,11 @@ export interface QuiplashView {
     prompt: string;
     answers: { answerId: string; text: string }[];
   } | null;
+  /**
+   * The matchup whose vote just closed, held on screen for a few seconds before
+   * the next one opens. `activeMatchup` is null meanwhile: nothing can be voted on.
+   */
+  matchupReveal: (MatchupResult & { id: string }) | null;
   lastResults: MatchupResult[] | null;
 }
 
@@ -162,12 +167,17 @@ export interface RoomState {
   players: Player[]; // active (non-host, non-audience) players
   // Audience members vote in quiplash, so `hasVoted` is part of their public
   // shape; nothing else about them is broadcast.
-  audience: Pick<Player, "id" | "name" | "avatar" | "connected" | "hasVoted">[];
+  audience: (Pick<Player, "id" | "name" | "avatar" | "connected" | "hasVoted"> & {
+    /** Sent to the audience by the host, so not seated at the next start. */
+    benched: boolean;
+  })[];
   hostConnected: boolean; // false → players may take over host controls
   /** Monotonically increasing guard for control commands. */
   phaseId: number;
   /** Unix epoch milliseconds when the current phase expires. */
   phaseEndsAt: number | null;
+  /** How long the current phase runs in total, so a timer can show its share left. */
+  phaseTotalMs: number | null;
   /** Server clock sample paired with phaseEndsAt for client clock-offset handling. */
   serverNow: number;
   /** Elected player controller while the host is unavailable; null otherwise. */

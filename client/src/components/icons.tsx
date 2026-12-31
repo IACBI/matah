@@ -78,7 +78,7 @@ export function Medal({ rank, className = "" }: { rank: number; className?: stri
   return (
     <span className={`medal-icon ${className}`} aria-hidden="true">
       <svg viewBox="0 0 24 24">
-        <path d="M8 2l3 7-3 1-3-5z" fill="#ff6a4d" /><path d="M16 2l-3 7 3 1 3-5z" fill="#2fd0bb" />
+        <path d="M8 2l3 7-3 1-3-5z" fill="#ff6a4d" /><path d="M16 2l-3 7 3 1 3-5z" fill="#7cc4f0" />
         <circle cx="12" cy="15" r="7" fill={c} stroke={rim} strokeWidth="1.4" />
         <circle cx="12" cy="15" r="4.6" fill="none" stroke={rim} strokeWidth="0.8" opacity="0.7" />
         <path d="M12 11.6l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z" fill={rim} />
@@ -128,8 +128,8 @@ export function VerdictRight({ className = "" }: IconProps) {
   return (
     <span className={`verdict-icon vr-right ${className}`} aria-hidden="true">
       <svg viewBox="0 0 48 48">
-        <circle cx="24" cy="24" r="20" fill="#2fd0bb" />
-        <path d="M14 25l7 7 13-15" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="24" cy="24" r="20" fill="#8fe39f" />
+        <path d="M14 25l7 7 13-15" stroke="#0b2a17" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </span>
   );
@@ -138,20 +138,8 @@ export function VerdictWrong({ className = "" }: IconProps) {
   return (
     <span className={`verdict-icon vr-wrong ${className}`} aria-hidden="true">
       <svg viewBox="0 0 48 48">
-        <circle cx="24" cy="24" r="20" fill="#ff8a3d" />
-        <path d="M16 16l16 16M32 16L16 32" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-      </svg>
-    </span>
-  );
-}
-
-/** Confetti burst used to crown the game-over screen heading. */
-export function PartyIcon({ className = "" }: IconProps) {
-  return (
-    <span className={`party-icon ${className}`} aria-hidden="true">
-      <svg viewBox="0 0 24 24">
-        <path d="M3 21l6-14 9 9z" fill="#f6bd45" stroke="#d8482d" strokeWidth="1.2" strokeLinejoin="round" />
-        <g className="party-bits"><circle cx="16" cy="4" r="1.4" fill="#ff6a4d" /><circle cx="20" cy="8" r="1.4" fill="#2fd0bb" /><circle cx="21" cy="3" r="1.1" fill="#f6bd45" /><rect x="13" y="8" width="2" height="2" fill="#9b6bd6" transform="rotate(20 14 9)" /></g>
+        <circle cx="24" cy="24" r="20" fill="#ff7a5c" />
+        <path d="M16 16l16 16M32 16L16 32" stroke="#2a0e07" strokeWidth="4" strokeLinecap="round" />
       </svg>
     </span>
   );

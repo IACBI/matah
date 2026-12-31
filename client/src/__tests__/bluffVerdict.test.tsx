@@ -6,6 +6,8 @@ vi.mock('../socket', () => ({
   emitAck: vi.fn().mockResolvedValue({ ok: true, data: null }),
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -83,13 +85,13 @@ describe('PlayerScreen bluff verdict on reload', () => {
     expect(playSfx).not.toHaveBeenCalled();
   });
 
-  it('shows the win and plays one sound once the assignment arrives', () => {
+  it('shows the win and plays one sound once the assignment arrives', async () => {
     const view = renderApp(screenFor(null));
 
     view.rerender(screenFor(assignmentFor('q1', 'truth')));
     expect(screen.getByRole('heading').textContent).toMatch(/found the truth/i);
     expect(document.querySelector('.result-right')).not.toBeNull();
-    expect(screen.getByText('+500')).not.toBeNull();
+    expect(await screen.findByText('+500')).not.toBeNull();
     expect(playSfx).toHaveBeenCalledTimes(1);
     expect(playSfx).toHaveBeenCalledWith('correct');
 

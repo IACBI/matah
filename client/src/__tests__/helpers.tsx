@@ -36,6 +36,7 @@ export function roomState(overrides: Partial<RoomState> = {}): RoomState {
     hostConnected: true,
     phaseId: 1,
     phaseEndsAt: null,
+    phaseTotalMs: null,
     serverNow: Date.now(),
     controllerPlayerId: null,
     progress: { submitted: 0, voted: 0 },

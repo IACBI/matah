@@ -525,6 +525,13 @@ io.on("connection", (socket) => {
   let joinedCode: string | null = null;
   const socketBucket = new TokenBucket(20, 10);
   const reactionBucket = new TokenBucket(3, 3);
+  // The buckets above only see known events that ask for a reply. This one counts
+  // every message, and is far above anything the client sends.
+  const messageBucket = new TokenBucket(200, 50);
+  socket.use((_event, next) => {
+    if (messageBucket.take()) next();
+    else socket.disconnect(true);
+  });
   const ip = clientAddress(socket.request);
 
   if (socket.recovered) {
@@ -966,7 +973,9 @@ io.on("connection", (socket) => {
       }
       const sender = current.room.getReactionSender(current.playerId);
       if (!sender) return { ok: false, error: "no_room" };
-      io.to(current.room.code).emit("room:reaction", { ...sender, emoji });
+      // Only the TV draws reactions; a full room of phones need not hear them.
+      const host = current.room.hostSocketId();
+      if (host) io.to(host).emit("room:reaction", { ...sender, emoji });
       return { ok: true, data: null };
     });
   });

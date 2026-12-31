@@ -13,7 +13,7 @@ The party game you play with friends: one TV, everyone's phones, three game mode
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="49%" alt="Home screen" />
   <img src="docs/screenshots/lobby.jpg" width="49%" alt="Lobby" />
-  <img src="docs/screenshots/voting.jpg" width="49%" alt="Quiplash voting with the live vote tally" />
+  <img src="docs/screenshots/voting.jpg" width="49%" alt="A Quiplash vote being revealed: both authors, their votes, and the Matah! stamp" />
   <img src="docs/screenshots/scoreboard.jpg" width="49%" alt="Scoreboard" />
 </p>
 
@@ -34,7 +34,7 @@ phone that drops and comes back picks up exactly where it was.
 
 | Mode | How it plays |
 |------|--------------|
-| **Quiplash** | Everyone writes the funniest answer to a prompt, then the room votes head to head. Later rounds are worth more. |
+| **Quiplash** | Everyone writes the funniest answer to a prompt, then the room votes head to head. Each result lands on the TV as soon as the vote closes, and later rounds are worth more. |
 | **Trivia** | Multiple choice. Being right and being fast both score, with a bonus for streaks and double points on the last question. |
 | **Bluff** | Write a believable fake answer to a trivia question, then find the real one among everyone's lies. You score for finding the truth and for every player your lie fools. |
 
@@ -47,7 +47,8 @@ phone that drops and comes back picks up exactly where it was.
 - Custom content packs: the host pastes up to 30 Quiplash prompts, or up to 12 trivia questions for Trivia and Bluff, and they are played before the built-in ones. A question is one line, `question | right answer | wrong | wrong | wrong`, and a row copied from a spreadsheet works as it is.
 - Latecomers and anyone joining a full room watch as the audience and still vote in Quiplash.
 - The scoreboard shows the game's best moments and running session standings, and a share button sends a text recap to the phone's share sheet or the clipboard.
-- Quiplash results show who voted for which answer. Emoji reactions fly across the host screen.
+- Every Quiplash vote is settled in front of the room: who wrote what, who voted for it, and a **Matah!** stamp when one answer takes every vote. Phones can fire emoji reactions at the TV while it happens.
+- Sound effects and a quiet writing loop, synthesized in the browser with no audio files. One switch mutes them, vibration included. Animations respect the reduced-motion setting.
 - Rate limits, connection and room ceilings, origin checks, Helmet/CSP, and sanitized input throughout. See [SECURITY.md](SECURITY.md).
 
 ### Requirements
@@ -158,7 +159,7 @@ bağlantısı kopan bir telefon geri döndüğünde tam kaldığı yerden devam 
 
 | Mod | Nasıl oynanır |
 |-----|---------------|
-| **Quiplash** | Herkes bir soruya en komik cevabı yazar, sonra oda ikili düellolarda oylar. Sonraki turlar daha çok puan getirir. |
+| **Quiplash** | Herkes bir soruya en komik cevabı yazar, sonra oda ikili düellolarda oylar. Oylama biter bitmez sonuç TV'de açıklanır; sonraki turlar daha çok puan getirir. |
 | **Bilgi Yarışması** | Çoktan seçmeli. Hem doğru hem hızlı cevap puan kazandırır; üst üste doğrulara seri bonusu, son soruya çift puan vardır. |
 | **Blöf** | Bir bilgi sorusuna inandırıcı bir sahte cevap yaz, sonra herkesin yalanları arasından gerçeğini bul. Gerçeği bulmak da, yalanınla kandırdığın her oyuncu da puan getirir. |
 
@@ -171,7 +172,8 @@ bağlantısı kopan bir telefon geri döndüğünde tam kaldığı yerden devam 
 - Özel içerik paketleri: host en fazla 30 Quiplash sorusu ya da Bilgi Yarışması ve Blöf için en fazla 12 bilgi sorusu yapıştırır; bunlar hazır sorulardan önce oynanır. Bir bilgi sorusu tek satırdır: `soru | doğru cevap | yanlış | yanlış | yanlış`. Tablodan kopyalanan bir satır olduğu gibi çalışır.
 - Geç gelenler ve dolu odaya katılanlar seyirci olarak oyunu takip eder, Quiplash'te yine oy kullanır.
 - Skor tablosu oyunun en iyi anlarını ve oturum boyunca biriken sıralamayı gösterir; paylaş butonu kısa bir özeti telefonun paylaşım menüsüne ya da panoya gönderir.
-- Quiplash sonuçları kimin hangi cevaba oy verdiğini gösterir. Emoji tepkileri host ekranında uçuşur.
+- Quiplash'te her oylama herkesin gözü önünde sonuçlanır: hangi cevabı kim yazmış, kim kime oy vermiş. Bütün oyları tek cevap toplarsa üstüne **Matah!** damgası iner. O sırada telefonlardan TV'ye emoji tepkisi yollanabilir.
+- Ses efektleri ve cevap yazılırken çalan hafif müzik, ses dosyası olmadan tarayıcıda üretilir. Tek düğme titreşim dahil hepsini susturur. Animasyonlar cihazın hareket azaltma ayarına uyar.
 - Hız sınırları, bağlantı ve oda tavanları, origin kontrolü, Helmet/CSP ve her yerde temizlenmiş girdi. Ayrıntılar [SECURITY.md](SECURITY.md) içinde.
 
 ### Gereksinimler

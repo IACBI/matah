@@ -345,3 +345,138 @@ test('the only voter dropping before voting leaves them the timer to come back',
   h.engine.handlePlayerDisconnect();
   assert.equal(h.engine.serialize().quiplash.activeMatchup?.id, matchup.id);
 });
+
+test('a closed vote is revealed with its authors and voters before the next matchup opens', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  assert.equal(h.engine.serialize().quiplash.matchupReveal, null, 'authors stay hidden while voting is open');
+  h.elapse(3_001);
+  assert.equal(h.engine.handleVote(voter.id, matchup.id, matchup.answers[0].answerId), true);
+
+  const { activeMatchup, matchupReveal, lastResults } = h.engine.serialize().quiplash;
+  assert.equal(activeMatchup, null, 'nothing can be voted on during the reveal');
+  assert.equal(lastResults, null);
+  assert.equal(matchupReveal.id, matchup.id);
+  assert.deepEqual(matchupReveal.answers.map((a) => a.text), matchup.answers.map((a) => a.text), 'same order as on the ballot');
+  assert.deepEqual(matchupReveal.answers[0].voters, [{ name: voter.id, avatar: 'fox' }]);
+  assert.equal(matchupReveal.answers[0].pointsAwarded, 1_000);
+  assert.equal(h.engine.handleVote(voter.id, matchup.id, matchup.answers[1].answerId), false, 'the vote is closed');
+  assert.ok(h.players.every((p) => p.score === 0), 'points are paid once, at the round results');
+  assert.ok(h.engine.currentAssignment(voter.id), 'a rejoin during the reveal still learns its prompts');
+
+  h.fireTimeout();
+  assert.notEqual(h.engine.serialize().quiplash.activeMatchup?.id, matchup.id);
+  assert.equal(h.engine.serialize().quiplash.matchupReveal, null);
+});
+
+test('a vote nobody cast has nothing to reveal and is skipped', () => {
+  const { h, matchup } = votingWithOneVoter();
+  h.fireTimeout();
+  const view = h.engine.serialize().quiplash;
+  assert.equal(view.matchupReveal, null);
+  assert.notEqual(view.activeMatchup?.id, matchup.id);
+});
+
+test('a reveal survives a restart and still moves on', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  h.engine.handleVote(voter.id, matchup.id, matchup.answers[0].answerId);
+  h.fireTimeout();
+  const restored = QuiplashEngine.restore(h.ctx, JSON.parse(JSON.stringify(h.engine.snapshot().data)));
+  assert.equal(restored.serialize().quiplash.matchupReveal.id, matchup.id);
+  restored.timeoutHandler()();
+  assert.equal(restored.serialize().quiplash.matchupReveal, null);
+});
+
+test('removing an author during their reveal moves on instead of showing half a matchup', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  h.engine.handleVote(voter.id, matchup.id, matchup.answers[0].answerId);
+  h.fireTimeout();
+  const author = h.players.find((p) => p.id !== voter.id);
+  h.engine.handlePlayerRemoved(author.id);
+  assert.notEqual(h.engine.serialize().quiplash.matchupReveal?.id, matchup.id);
+});
+
+test('revealing one matchup does not name an author of the next', () => {
+  // Neighbours in the pairing cycle share an author, so playing them in cycle
+  // order would hand the room half of every next matchup.
+  let shared = 0;
+  const attempts = 60;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const h = harness();
+    for (let n = 4; n <= 8; n += 1) h.players.push(participant(`p${n}`));
+    h.engine.start();
+    const authors = h.engine.snapshot().data.matchupAuthors;
+    shared += authors.slice(1).filter((pair, i) => pair.some((id) => authors[i].includes(id))).length;
+  }
+  // In cycle order all 7 of 7 would share; at random about 2 in 7 do.
+  assert.ok(shared / (attempts * 7) < 0.5, `${shared} of ${attempts * 7} neighbours share an author`);
+});
+
+test('ending the game early still pays for the matchups that were revealed', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  h.engine.handleVote(voter.id, matchup.id, matchup.answers[0].answerId);
+  h.fireTimeout();
+  const winner = h.engine.serialize().quiplash.matchupReveal.answers[0];
+  h.engine.settleEarly();
+  h.engine.settleEarly();
+  assert.equal(h.players.find((p) => p.id === winner.playerId).score, winner.pointsAwarded, 'paid exactly once');
+  assert.equal(h.players.reduce((sum, p) => sum + p.score, 0), 1_000);
+  assert.equal(h.engine.highlights()[0].text, winner.text);
+});
+
+test('ending the game early pays nothing for a vote that is still open, nor twice for a finished round', () => {
+  const open = votingWithOneVoter();
+  open.h.engine.handleVote(open.voter.id, open.matchup.id, open.matchup.answers[0].answerId);
+  open.h.engine.settleEarly();
+  assert.ok(open.h.players.every((p) => p.score === 0));
+
+  const done = harness();
+  done.engine.start();
+  playRoundToResults(done);
+  const before = done.players.map((p) => p.score);
+  done.engine.settleEarly();
+  assert.deepEqual(done.players.map((p) => p.score), before);
+});
+
+test('people leaving after a reveal do not change the points the room saw', () => {
+  const setup = () => {
+    const game = votingWithOneVoter();
+    game.h.engine.handleVote(game.voter.id, game.matchup.id, game.matchup.answers[0].answerId);
+    game.h.fireTimeout();
+    const [winner, loser] = game.h.engine.serialize().quiplash.matchupReveal.answers;
+    return { ...game, winner, loser };
+  };
+  const scoreAfter = ({ h, winner }, removedId) => {
+    h.fireTimeout(); // the reveal ends; the next matchup is open
+    h.engine.handlePlayerRemoved(removedId);
+    h.players.splice(h.players.findIndex((p) => p.id === removedId), 1);
+    while (!h.engine.serialize().quiplash.lastResults) h.fireTimeout();
+    // Nobody votes again, so the rest is the flat bonus for two written answers.
+    return h.players.find((p) => p.id === winner.playerId).score - 200;
+  };
+
+  const voterLeft = setup();
+  assert.equal(scoreAfter(voterLeft, voterLeft.voter.id), voterLeft.winner.pointsAwarded);
+  const loserLeft = setup();
+  assert.equal(scoreAfter(loserLeft, loserLeft.loser.playerId), loserLeft.winner.pointsAwarded);
+});
+
+test('a round dealt while everyone was offline clears the old prompts from returning phones', () => {
+  const h = harness(2);
+  h.engine.start();
+  playRoundToResults(h);
+  h.players.forEach((p) => { p.connected = false; });
+  h.fireTimeout();
+  assert.deepEqual(h.engine.currentAssignment('p1')?.prompts, []);
+});
+
+test('a removed player\'s answers leave the results and the highlights', () => {
+  const { h, matchup, voter } = votingWithOneVoter();
+  h.engine.handleVote(voter.id, matchup.id, matchup.answers[0].answerId);
+  h.fireTimeout();
+  const author = h.engine.serialize().quiplash.matchupReveal.answers[0].playerId;
+  while (!h.engine.serialize().quiplash.lastResults) h.fireTimeout();
+  assert.equal(h.engine.highlights().length, 1);
+  h.engine.handlePlayerRemoved(author);
+  assert.ok(!JSON.stringify(h.engine.serialize().quiplash).includes(`${author} answer`));
+  assert.deepEqual(h.engine.highlights(), []);
+});

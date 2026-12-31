@@ -8,6 +8,8 @@ vi.mock('../socket', () => ({
   socket: { on: vi.fn(), off: vi.fn() },
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -84,7 +86,7 @@ describe('HostScreen lobby seats and prompt packs', () => {
     renderHost(
       roomState({
         players: THREE,
-        audience: [{ id: 'a1', name: 'Watcher', avatar: 'cat', connected: true, hasVoted: false }],
+        audience: [{ id: 'a1', name: 'Watcher', avatar: 'cat', connected: true, hasVoted: false, benched: false }],
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Move P2 to the audience' }));
@@ -98,7 +100,7 @@ describe('HostScreen lobby seats and prompt packs', () => {
     renderHost(
       roomState({
         players: full,
-        audience: [{ id: 'a1', name: 'Watcher', avatar: 'cat', connected: true, hasVoted: false }],
+        audience: [{ id: 'a1', name: 'Watcher', avatar: 'cat', connected: true, hasVoted: false, benched: false }],
       }),
     );
     const seat = screen.getByRole('button', { name: 'Give Watcher a seat' }) as HTMLButtonElement;
@@ -364,5 +366,26 @@ describe('HostScreen custom questions', () => {
     await user.click(screen.getByRole('button', { name: /custom questions in play: 3/i }));
     await user.click(screen.getByRole('button', { name: /^clear$/i }));
     expect(emitAck).toHaveBeenCalledWith('room:setCustomQuestions', { questions: [], phaseId: 1 });
+  });
+});
+
+describe('HostScreen start button', () => {
+  it('does not count someone the host sent to the audience', () => {
+    const watcher = { id: 'a1', name: 'Watcher', avatar: 'cat', connected: true, hasVoted: false };
+    const { rerender } = renderHost(
+      roomState({ players: THREE.slice(0, 2), audience: [{ ...watcher, benched: false }] }),
+    );
+    expect(screen.getByRole('button', { name: /start game \(3\)/i })).not.toBeNull();
+    rerender(
+      <HostScreen
+        code="ABCD"
+        state={roomState({ players: THREE.slice(0, 2), audience: [{ ...watcher, benched: true }] })}
+        secondsLeft={null}
+        connected
+        leaving={false}
+        onLeave={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /3 players/i }).disabled).toBe(true);
   });
 });

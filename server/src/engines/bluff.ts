@@ -53,6 +53,7 @@ interface BluffOption {
 type Stage = "idle" | "writing" | "picking" | "reveal";
 
 interface LieCandidate {
+  authorIds: string[];
   prompt: string;
   text: string;
   authors: Credit[];
@@ -267,6 +268,7 @@ export class BluffEngine implements GameEngine {
     for (const option of options) {
       if (!option.isTruth && option.authors.length > 0 && option.pickers.length > 0) {
         this.candidates.push({
+          authorIds: this.options.find((o) => o.optionId === option.optionId)?.authorIds ?? [],
           prompt: q.text,
           text: option.text,
           authors: option.authors,
@@ -321,14 +323,30 @@ export class BluffEngine implements GameEngine {
     return this.assignmentFor(playerId, q);
   }
 
-  /** A participant was kicked: their lie stays as a pointless decoy. */
+  /**
+   * A participant is gone for good, often because of what they wrote. Their option
+   * stays, since others may have picked it, but with the house's words in it.
+   */
   handlePlayerRemoved(playerId: string): void {
     this.lies.delete(playerId);
     this.picks.delete(playerId);
     for (const option of this.options ?? []) {
+      if (!option.authorIds.includes(playerId)) continue;
       option.authorIds = option.authorIds.filter((id) => id !== playerId);
+      if (option.authorIds.length > 0) continue;
+      option.text = this.unusedDecoy() ?? "…";
+      const shown = this.lastReveal?.options.find((o) => o.optionId === option.optionId);
+      if (shown) Object.assign(shown, { text: option.text, authors: [] });
     }
+    this.candidates = this.candidates.filter(
+      ({ authorIds }) => !authorIds?.includes(playerId) || authorIds.length > 1,
+    );
     this.handlePlayerDisconnect();
+  }
+
+  private unusedDecoy(): string | undefined {
+    const taken = new Set((this.options ?? []).map((option) => looseAnswerKey(option.text)));
+    return this.question?.decoys.find((decoy) => !taken.has(looseAnswerKey(decoy)));
   }
 
   handlePlayerDisconnect(): void {

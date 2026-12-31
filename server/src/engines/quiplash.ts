@@ -24,6 +24,8 @@ import { pickPromptsForSlots, pickSafetyAnswer } from "../content/prompts.js";
 const ANSWER_SECONDS = 60;
 const VOTE_SECONDS = 20;
 const MIN_VOTE_DISPLAY_SECONDS = 3;
+/** Long enough to see who voted for what and laugh; the round results repeat it. */
+const REVEAL_SECONDS = 5;
 const RESULTS_SECONDS = 9;
 /** A full room has eight matchups to read; the base time only covers this many. */
 const MATCHUPS_READ_IN_TIME = 3;
@@ -38,6 +40,7 @@ const MAX_RESULTS_WAITS = 3;
 
 /** An answer that drew votes, kept for the end-of-game highlights. */
 interface QuipCandidate {
+  authorId: string;
   prompt: string;
   text: string;
   author: Credit;
@@ -54,6 +57,9 @@ interface QuiplashSnapshot {
   currentMatchupIndex: number;
   lastResults: MatchupResult[] | null;
   votingActive: boolean;
+  /** Absent in snapshots written before matchups were revealed one by one. */
+  revealActive?: boolean;
+  revealed?: [string, MatchupResult][];
   answeringActive: boolean;
   votingElapsedMs: number;
   eligibleVoterIds: string[];
@@ -87,10 +93,14 @@ export class QuiplashEngine implements GameEngine {
   private round = 0;
   private totalRounds: number;
   private matchups: Matchup[] = [];
+  /** Outcomes already shown this round, by matchup id. */
+  private revealed = new Map<string, MatchupResult>();
   private matchupAuthors: string[][] = [];
   private currentMatchupIndex = 0;
   private lastResults: MatchupResult[] | null = null;
   private votingActive = false;
+  /** The current matchup's vote is closed and its outcome is on screen. */
+  private revealActive = false;
   private answeringActive = false;
   private voteMinHandle: NodeJS.Timeout | null = null;
   private votingStartedAt = 0;
@@ -135,6 +145,7 @@ export class QuiplashEngine implements GameEngine {
   private beginRound(): void {
     this.round += 1;
     this.lastResults = null;
+    this.revealed.clear();
     this.resultsWaits = 0;
     this.currentMatchupIndex = 0;
     // Size the round by who is actually online. Handing prompts to a player
@@ -147,12 +158,13 @@ export class QuiplashEngine implements GameEngine {
     // each one. Cyclic pairing: matchup i is written by seats i and i+1 of an
     // order reshuffled every round. Pairing along the broadcast player order
     // instead would let anyone in the room read a matchup's two authors off
-    // its index while its answers are still meant to be anonymous.
+    // its index while its answers are still meant to be anonymous. The matchups
+    // are shuffled as well: neighbours in the cycle share an author, so revealing
+    // one matchup would otherwise name half of the next.
     const seating = shuffled(players);
-    this.matchupAuthors = seating.map((_, i) => [
-      seating[i].id,
-      seating[(i + 1) % n].id,
-    ]);
+    this.matchupAuthors = shuffled(
+      seating.map((_, i) => [seating[i].id, seating[(i + 1) % n].id]),
+    );
     const prompts = pickPromptsForSlots(
       this.ctx.language,
       this.matchupAuthors.map((authors) => ({ authors })),
@@ -216,10 +228,10 @@ export class QuiplashEngine implements GameEngine {
 
   /** Re-sendable assignment also identifies authors during anonymous voting. */
   currentAssignment(playerId: string) {
-    if ((this.answeringActive || this.votingActive) && this.matchups.length > 0) {
-      return this.assignmentFor(playerId);
-    }
-    return null;
+    // Even an empty one: a round dealt while everyone was offline has no prompts,
+    // and a phone told nothing would go on offering the last round's.
+    const running = this.answeringActive || this.votingActive || this.revealActive;
+    return running ? this.assignmentFor(playerId) : null;
   }
 
   handleAnswer(playerId: string, matchupId: string, text: string): boolean {
@@ -306,6 +318,7 @@ export class QuiplashEngine implements GameEngine {
   private advanceMatchup(): void {
     this.clearVoteMinTimer();
     this.votingActive = false;
+    this.revealActive = false;
     this.currentMatchupIndex += 1;
     // Skip matchups that can't be voted on: not enough answers, all canned,
     // or nobody connected who is allowed to vote. (eligibleVoters already
@@ -328,7 +341,25 @@ export class QuiplashEngine implements GameEngine {
     this.eligibleVoterIds = new Set(
       this.eligibleVoters(this.matchupAuthors[this.currentMatchupIndex]).map((p) => p.id)
     );
-    this.ctx.setPhase("voting", VOTE_SECONDS, () => this.advanceMatchup());
+    this.ctx.setPhase("voting", VOTE_SECONDS, () => this.revealMatchup());
+  }
+
+  /**
+   * Close the vote and hold the outcome on screen before moving on. Points are
+   * only shown here; `beginResults` awards them once for the whole round.
+   */
+  private revealMatchup(): void {
+    if (!this.votingActive) return;
+    this.clearVoteMinTimer();
+    const matchup = this.matchups[this.currentMatchupIndex];
+    if (!matchup || Object.keys(matchup.votes).length === 0) {
+      this.advanceMatchup();
+      return;
+    }
+    this.revealed.set(matchup.id, this.scoreMatchup(matchup));
+    this.votingActive = false;
+    this.revealActive = true;
+    this.ctx.setPhase("voting", REVEAL_SECONDS, () => this.advanceMatchup());
   }
 
   handleVote(playerId: string, matchupId: string, answerId: string): boolean {
@@ -378,7 +409,7 @@ export class QuiplashEngine implements GameEngine {
     const remainingMs =
       MIN_VOTE_DISPLAY_SECONDS * 1000 - (this.ctx.now() - this.votingStartedAt);
     if (remainingMs <= 0) {
-      this.advanceMatchup();
+      this.revealMatchup();
     } else if (!this.voteMinHandle) {
       this.voteMinHandle = setTimeout(() => {
         this.voteMinHandle = null;
@@ -410,12 +441,16 @@ export class QuiplashEngine implements GameEngine {
         (id) => id !== playerId
       );
     }
+    const wroteIt = (result: MatchupResult) =>
+      result.answers.some((answer) => answer.playerId === playerId);
+    this.lastResults = this.lastResults?.filter((result) => !wroteIt(result)) ?? null;
+    this.candidates = this.candidates.filter(({ authorId }) => authorId !== playerId);
     // If we're mid-vote on a matchup that just lost an answer, it can no longer
     // be voted on — move to the next votable one.
-    if (this.votingActive) {
+    // The same goes for one whose outcome is on screen.
+    if (this.votingActive || this.revealActive) {
       const active = this.matchups[this.currentMatchupIndex];
       if (!active || active.answers.length < 2) {
-        this.currentMatchupIndex -= 1; // advanceMatchup pre-increments
         this.advanceMatchup();
         return;
       }
@@ -458,10 +493,6 @@ export class QuiplashEngine implements GameEngine {
    */
   private beginResults(): void {
     const bonus = SUBMIT_BONUS * this.round;
-    const credit = (id: string): Credit | null => {
-      const person = this.ctx.getParticipant(id);
-      return person ? { name: person.name, avatar: person.avatar } : null;
-    };
     const bonusFor = new Map<string, number>();
     for (const matchup of this.matchups) {
       for (const answer of matchup.answers) {
@@ -472,79 +503,124 @@ export class QuiplashEngine implements GameEngine {
 
     const results: MatchupResult[] = [];
     for (const matchup of this.matchups) {
-      if (matchup.answers.length < 2) continue;
-      const audience = this.audienceVoters.get(matchup.id) ?? new Set<string>();
-      const seated: Record<string, number> = {};
-      const crowd: Record<string, number> = {};
-      for (const a of matchup.answers) {
-        seated[a.answerId] = 0;
-        crowd[a.answerId] = 0;
+      if (matchup.answers.length < 2) {
+        this.awardRemainingAuthor(matchup);
+        continue;
       }
-      let seatedTotal = 0;
-      let crowdTotal = 0;
-      for (const [voterId, voted] of Object.entries(matchup.votes)) {
-        if (seated[voted] === undefined) continue;
-        if (audience.has(voterId)) {
-          crowd[voted] += 1;
-          crowdTotal += 1;
-        } else {
-          seated[voted] += 1;
-          seatedTotal += 1;
-        }
-      }
-      const crowdCap = seatedTotal > 0 ? seatedTotal / 2 : 1;
-      const crowdWeight = Math.min(crowdTotal, crowdCap);
-      const perCrowdVote = crowdTotal > 0 ? crowdWeight / crowdTotal : 0;
-      const totalWeight = seatedTotal + crowdWeight;
-      const humanCount = matchup.answers.filter((a) => !a.isSafety).length;
-      const pool =
-        (MATCHUP_POINT_POOL * this.round * humanCount) / matchup.answers.length;
-
-      results.push({
-        prompt: matchup.prompt,
-        answers: matchup.answers.map((a) => {
-          const votes = (seated[a.answerId] ?? 0) + (crowd[a.answerId] ?? 0);
-          const weight =
-            (seated[a.answerId] ?? 0) + (crowd[a.answerId] ?? 0) * perCrowdVote;
-          const pointsAwarded =
-            a.isSafety || totalWeight === 0
-              ? 0
-              : Math.round((weight / totalWeight) * pool);
-          this.ctx.award(a.playerId, pointsAwarded);
-          const voters = Object.entries(matchup.votes)
-            .filter(([, answerId]) => answerId === a.answerId)
-            .map(([voterId]) => credit(voterId))
-            .filter((voter): voter is Credit => voter !== null);
-          if (!a.isSafety && votes > 0) {
-            this.candidates.push({
-              prompt: matchup.prompt,
-              text: a.text,
-              author: credit(a.playerId) ?? { name: a.playerName, avatar: DEFAULT_AVATAR },
-              votes,
-              points: pointsAwarded,
-            });
-          }
-          return {
-            playerId: a.playerId,
-            playerName: a.playerName,
-            text: a.text,
-            isSafety: a.isSafety,
-            votes,
-            pointsAwarded,
-            submitBonus: a.isSafety ? 0 : bonus,
-            voters,
-          };
-        }),
-      });
+      results.push(this.awardMatchup(matchup));
     }
     for (const [playerId, points] of bonusFor) this.ctx.award(playerId, points);
 
     this.lastResults = results;
     this.votingActive = false;
+    this.revealActive = false;
     const seconds =
       RESULTS_SECONDS +
       Math.max(0, results.length - MATCHUPS_READ_IN_TIME) * RESULTS_SECONDS_PER_EXTRA;
     this.ctx.setPhase("results", seconds, () => this.afterResults());
+  }
+
+  /** What the room was shown, if it was; votes that vanish later change nothing. */
+  private resultOf(matchup: Matchup): MatchupResult {
+    return this.revealed.get(matchup.id) ?? this.scoreMatchup(matchup);
+  }
+
+  private awardMatchup(matchup: Matchup): MatchupResult {
+    const result = this.resultOf(matchup);
+    for (const answer of result.answers) {
+      this.ctx.award(answer.playerId, answer.pointsAwarded);
+      if (answer.isSafety || answer.votes === 0) continue;
+      this.candidates.push({
+        authorId: answer.playerId,
+        prompt: matchup.prompt,
+        text: answer.text,
+        author: this.creditFor(answer.playerId) ?? {
+          name: answer.playerName,
+          avatar: DEFAULT_AVATAR,
+        },
+        votes: answer.votes,
+        points: answer.pointsAwarded,
+      });
+    }
+    return result;
+  }
+
+  /**
+   * An author was removed after the reveal. Their words are not shown again, but
+   * the other author keeps the points the room already saw.
+   */
+  private awardRemainingAuthor(matchup: Matchup): void {
+    for (const answer of this.revealed.get(matchup.id)?.answers ?? []) {
+      if (this.ctx.getPlayer(answer.playerId)) {
+        this.ctx.award(answer.playerId, answer.pointsAwarded);
+      }
+    }
+  }
+
+  settleEarly(): void {
+    if (!this.votingActive && !this.revealActive) return;
+    const revealed = this.currentMatchupIndex + (this.revealActive ? 1 : 0);
+    for (const matchup of this.matchups.slice(0, revealed)) {
+      if (matchup.answers.length >= 2) this.awardMatchup(matchup);
+      else this.awardRemainingAuthor(matchup);
+    }
+    this.votingActive = false;
+    this.revealActive = false;
+  }
+
+  private creditFor(id: string): Credit | null {
+    const person = this.ctx.getParticipant(id);
+    return person ? { name: person.name, avatar: person.avatar } : null;
+  }
+
+  /** One matchup's votes and points, by the rules on `beginResults`. Awards nothing. */
+  private scoreMatchup(matchup: Matchup): MatchupResult {
+    const audience = this.audienceVoters.get(matchup.id) ?? new Set<string>();
+    const seated: Record<string, number> = {};
+    const crowd: Record<string, number> = {};
+    for (const a of matchup.answers) {
+      seated[a.answerId] = 0;
+      crowd[a.answerId] = 0;
+    }
+    let seatedTotal = 0;
+    let crowdTotal = 0;
+    for (const [voterId, voted] of Object.entries(matchup.votes)) {
+      if (seated[voted] === undefined) continue;
+      if (audience.has(voterId)) {
+        crowd[voted] += 1;
+        crowdTotal += 1;
+      } else {
+        seated[voted] += 1;
+        seatedTotal += 1;
+      }
+    }
+    const crowdCap = seatedTotal > 0 ? seatedTotal / 2 : 1;
+    const crowdWeight = Math.min(crowdTotal, crowdCap);
+    const perCrowdVote = crowdTotal > 0 ? crowdWeight / crowdTotal : 0;
+    const totalWeight = seatedTotal + crowdWeight;
+    const humanCount = matchup.answers.filter((a) => !a.isSafety).length;
+    const pool = (MATCHUP_POINT_POOL * this.round * humanCount) / matchup.answers.length;
+
+    return {
+      prompt: matchup.prompt,
+      answers: matchup.answers.map((a) => {
+        const weight = seated[a.answerId] + crowd[a.answerId] * perCrowdVote;
+        return {
+          playerId: a.playerId,
+          playerName: a.playerName,
+          text: a.text,
+          isSafety: a.isSafety,
+          votes: seated[a.answerId] + crowd[a.answerId],
+          pointsAwarded:
+            a.isSafety || totalWeight === 0 ? 0 : Math.round((weight / totalWeight) * pool),
+          submitBonus: a.isSafety ? 0 : SUBMIT_BONUS * this.round,
+          voters: Object.entries(matchup.votes)
+            .filter(([, answerId]) => answerId === a.answerId)
+            .map(([voterId]) => this.creditFor(voterId))
+            .filter((voter): voter is Credit => voter !== null),
+        };
+      }),
+    };
   }
 
   private afterResults(): void {
@@ -590,7 +666,8 @@ export class QuiplashEngine implements GameEngine {
 
   timeoutHandler(): (() => void) | null {
     if (this.answeringActive) return () => this.beginVoting();
-    if (this.votingActive) return () => this.advanceMatchup();
+    if (this.votingActive) return () => this.revealMatchup();
+    if (this.revealActive) return () => this.advanceMatchup();
     if (this.lastResults !== null) return () => this.afterResults();
     return null;
   }
@@ -604,6 +681,8 @@ export class QuiplashEngine implements GameEngine {
       currentMatchupIndex: this.currentMatchupIndex,
       lastResults: this.lastResults,
       votingActive: this.votingActive,
+      revealActive: this.revealActive,
+      revealed: [...this.revealed],
       answeringActive: this.answeringActive,
       votingElapsedMs: this.votingActive ? this.ctx.now() - this.votingStartedAt : 0,
       eligibleVoterIds: [...this.eligibleVoterIds],
@@ -639,6 +718,8 @@ export class QuiplashEngine implements GameEngine {
     engine.currentMatchupIndex = data.currentMatchupIndex;
     engine.lastResults = data.lastResults;
     engine.votingActive = data.votingActive;
+    engine.revealActive = data.revealActive ?? false;
+    engine.revealed = new Map(data.revealed ?? []);
     engine.answeringActive = data.answeringActive;
     engine.votingStartedAt = ctx.now() - data.votingElapsedMs;
     engine.eligibleVoterIds = new Set(data.eligibleVoterIds);
@@ -670,6 +751,9 @@ export class QuiplashEngine implements GameEngine {
               answers: active.answers.map(({ answerId, text }) => ({ answerId, text })),
             }
           : null,
+        matchupReveal: active && this.revealActive
+          ? { id: active.id, ...this.resultOf(active) }
+          : null,
         lastResults: this.lastResults,
       },
     };
@@ -678,6 +762,7 @@ export class QuiplashEngine implements GameEngine {
   dispose(): void {
     this.answeringActive = false;
     this.votingActive = false;
+    this.revealActive = false;
     this.clearVoteMinTimer();
   }
 }

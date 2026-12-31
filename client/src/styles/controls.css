@@ -1,0 +1,540 @@
+/* ---------- Buttons: keys that travel when pressed ---------- */
+.btn {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--ink);
+  background: var(--felt-raised);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--round-control);
+  min-height: 2.75rem;
+  padding: 0.75rem 1.25rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  box-shadow: 0 0.2rem 0 var(--felt-sunken);
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out, background-color 0.15s ease;
+}
+.btn small {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.btn:hover:not(:disabled) {
+  background: #23564b;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0.2rem);
+  box-shadow: 0 0 0 var(--felt-sunken);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn.primary {
+  color: var(--on-gold);
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0.3rem 0 var(--gold-deep);
+}
+.btn.primary small {
+  color: inherit;
+}
+.btn.primary:hover:not(:disabled) {
+  background: #ffcb5c;
+}
+.btn.primary:active:not(:disabled) {
+  transform: translateY(0.3rem);
+  box-shadow: 0 0 0 var(--gold-deep);
+}
+.btn.ghost {
+  background: transparent;
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--felt-raised);
+}
+.btn.link {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-dim);
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.btn.link:hover:not(:disabled) {
+  color: var(--ink);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.btn.link:active:not(:disabled) {
+  transform: none;
+}
+.btn.big {
+  font-size: 1.375rem;
+  padding: 1.05rem 1.6rem;
+}
+.btn.tiny {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.875rem;
+  box-shadow: none;
+}
+.pause-btn,
+.share-btn {
+  flex-direction: row;
+  gap: 0.5rem;
+}
+
+/* ---------- Inputs ---------- */
+.input {
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--felt-sunken);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--round-control);
+  padding: 0.875rem 1rem;
+  width: 100%;
+  transition: border-color 0.15s ease;
+}
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.input:focus {
+  border-color: var(--gold);
+}
+.field-label,
+.avatar-label {
+  color: var(--ink-dim);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.code-input {
+  font-family: var(--font-code);
+  text-align: center;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
+  font-size: 1.875rem;
+  font-weight: 700;
+  color: var(--gold);
+  text-transform: uppercase;
+  direction: ltr; /* room codes are Latin */
+}
+.code-input::placeholder {
+  /* The label itself, not a code: at the code's size and spacing it is cut off. */
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---------- Badges ---------- */
+.badge {
+  padding: 0.6rem 1.1rem;
+  border-radius: var(--round-control);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  background: var(--felt-sunken);
+  border: 1.5px solid currentColor;
+}
+.badge.warn {
+  color: var(--gold);
+}
+.badge.error {
+  color: var(--danger);
+}
+.badge.ok {
+  color: var(--ok);
+}
+.badge.aud {
+  color: var(--sky);
+  padding: 0.25rem 0.7rem;
+  font-size: 0.9375rem;
+}
+.badge.notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* ---------- Top bar: language + sound ---------- */
+.top-bar {
+  /* Scrolls away with the header; pinned, it covered the player's name. */
+  position: absolute;
+  top: max(0.875rem, env(safe-area-inset-top));
+  inset-inline-end: max(0.875rem, env(safe-area-inset-right));
+  display: flex;
+  gap: 0.5rem;
+  z-index: 50;
+}
+.sound-toggle,
+.lang-current {
+  position: relative;
+  color: var(--ink);
+  background: var(--felt-sunken);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--round-control);
+  padding: 0 0.7rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: border-color 0.15s ease;
+}
+.sound-toggle:hover,
+.lang-current:hover {
+  border-color: var(--gold);
+}
+.lang-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+select option {
+  color: var(--ink);
+  background: var(--felt-sunken);
+}
+.flag {
+  display: inline-block;
+  width: 1.625rem;
+  height: 1.0625rem;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+.flag-wave {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform-origin: left center;
+}
+.lang-switcher:hover .flag-wave {
+  animation: flag-wave 0.9s ease-in-out;
+}
+
+/* ---------- Small round tools ---------- */
+/* They sit inside chips and headers where a 44px box would dominate, so the hit
+   area is widened with a pseudo-element instead of the button. */
+.kick-btn,
+.copy-btn,
+.length-step,
+.notice-close,
+.reaction-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.kick-btn::after,
+.copy-btn::after,
+.length-step::after,
+.notice-close::after,
+.reaction-btn::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  min-width: 44px;
+  min-height: 44px;
+  width: 100%;
+  height: 100%;
+}
+.notice-close {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.copy-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--ink-dim);
+}
+.copy-btn:hover {
+  color: var(--gold);
+}
+
+/* ---------- Icons and avatars ---------- */
+.ui-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+  flex: 0 0 auto;
+}
+.sound-toggle .ui-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.lang-caret.ui-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+.avatar-svg {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  vertical-align: -0.38em;
+  line-height: 0;
+  flex: 0 0 auto;
+}
+.avatar-svg svg,
+.rx-icon svg,
+.medal-icon svg,
+.verdict-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.rx-icon,
+.verdict-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 0;
+}
+.medal-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.16em;
+  line-height: 0;
+}
+
+/* ---------- Chips ---------- */
+.player-chips,
+.round-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+}
+.chip {
+  padding: 0.45rem 0.95rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  border: 1.5px solid var(--line);
+  background: var(--felt-sunken);
+  color: var(--ink-dim);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.chip.done {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #0b2a17;
+}
+.chip-tick {
+  animation: tick-in 0.28s var(--overshoot);
+}
+.chip-wait {
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+}
+
+/* ---------- Dialog, notices, overlays ---------- */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(5, 20, 17, 0.8);
+}
+.confirm-panel {
+  width: min(24rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.6rem;
+  border-radius: var(--round-card);
+  background: var(--felt-raised);
+  border: 1.5px solid var(--line-strong);
+  box-shadow: var(--drop-2);
+  text-align: center;
+}
+.confirm-message {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.confirm-actions,
+.restore-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.confirm-actions .btn {
+  flex: 1 1 8rem;
+}
+.reconnect-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  background: rgba(5, 20, 17, 0.8);
+}
+.reconnect-overlay .badge {
+  font-size: 1.25rem;
+  padding: 0.9rem 1.4rem;
+}
+/* A pause can last; leaving and muting stay reachable through it. */
+.paused-overlay ~ .player-header {
+  position: relative;
+  z-index: 61;
+}
+.screen:has(> .paused-overlay) > .top-bar {
+  z-index: 62;
+}
+.restore-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.875rem;
+  max-width: 24rem;
+  text-align: center;
+}
+.restore-detail {
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+/* An in-room problem, layered over the live screen rather than replacing it. */
+.room-notice {
+  position: fixed;
+  inset-block-start: 0.5rem;
+  inset-inline: 0.5rem;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid var(--danger);
+  border-radius: var(--round-control);
+  background: var(--felt-sunken);
+  font-size: 1rem;
+  box-shadow: var(--drop-2);
+}
+.room-notice > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---------- Reactions ---------- */
+.reaction-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  overflow: hidden;
+}
+.reaction-float {
+  position: absolute;
+  bottom: -5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  animation: float-up 2.6s cubic-bezier(0.2, 0.6, 0.5, 1) forwards;
+}
+.reaction-emoji {
+  font-size: 3.25rem;
+}
+.reaction-sender {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  background: var(--felt-sunken);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  white-space: nowrap;
+}
+.reaction-bar {
+  position: sticky;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  align-self: center;
+  display: flex;
+  gap: 0.35rem;
+  background: var(--felt-sunken);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 0.35rem 0.6rem;
+  margin-top: 0.875rem;
+}
+.reaction-btn {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.75rem;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.reaction-btn:active {
+  transform: scale(0.85);
+}
+.reaction-btn:disabled {
+  opacity: 0.45;
+}
+.reaction-btn.sent {
+  opacity: 1;
+}
+.reaction-btn.sent .rx-icon {
+  animation: reaction-sent 0.6s var(--settle);
+}
+
+/* ---------- The stamp ---------- */
+.matah-stamp {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 2.5rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--coral-deep);
+  background: var(--paper);
+  border: 0.3rem double var(--coral-deep);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.85rem 0.45rem;
+  transform: rotate(-9deg);
+  direction: ltr;
+  animation: stamp 0.34s cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+
+.confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1; /* falls behind the cards, so the scores stay readable */
+}

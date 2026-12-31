@@ -81,6 +81,8 @@ export interface RoomSnapshot {
   phaseId: number;
   /** Time left on the phase clock, running or paused; null without a timer. */
   remainingMs: number | null;
+  /** Absent in snapshots written before the phase length was broadcast. */
+  phaseTotalMs?: number | null;
   paused: boolean;
   gameType: GameType | null;
   lastGameConfig: LastGameConfig | null;
@@ -143,6 +145,8 @@ export class Room {
   private phase: GamePhase = "lobby";
   private phaseId = 0;
   private phaseEndsAt: number | null = null;
+  /** Full length of the current phase; unlike the deadline it survives a pause. */
+  private phaseTotalMs: number | null = null;
   /** Snapshot kept so the scoreboard survives `endGame` dropping the engine. */
   private finalView: { round: number; totalRounds: number } | null = null;
 
@@ -272,7 +276,7 @@ export class Room {
     const replacedSocketId = this.sockets.get(playerId);
     this.bindSocket(playerId, socketId);
     player.connected = true;
-    this.awaitingReturn.delete(playerId);
+    this.noteReturn(playerId);
     this.clearMemberExpiry(playerId);
     if (player.isHost) this.onHostConnected();
     else this.electIfLeaderless();
@@ -297,7 +301,7 @@ export class Room {
     const player = this.players.get(playerId);
     if (!player) return null;
     player.connected = true;
-    this.awaitingReturn.delete(playerId);
+    this.noteReturn(playerId);
     this.clearMemberExpiry(playerId);
     if (player.isHost) this.onHostConnected();
     else this.electIfLeaderless();
@@ -697,6 +701,7 @@ export class Room {
     // Bank the scores while the engine can still name its highlights, keep
     // the round counters for the scoreboard header, then drop the engine so
     // its abandoned mid-round results stop being serialized.
+    this.engine?.settleEarly?.();
     this.settleGame();
     const view = this.engine?.serialize();
     this.finalView = view
@@ -901,10 +906,16 @@ export class Room {
     return now - this.pausedTotalMs;
   }
 
+  /** The TV's socket, while it is connected. */
+  hostSocketId(): string | null {
+    const host = [...this.players.values()].find((player) => player.isHost);
+    return host?.connected ? (this.sockets.get(host.id) ?? null) : null;
+  }
+
   getReactionSender(
     playerId: string
   ): { playerId: string; name: string; avatar: string } | null {
-    if (this.phase === "lobby" || this.phase === "gameover") return null;
+    if (this.phase === "lobby") return null;
     const player = this.players.get(playerId);
     if (!player || player.isHost || !player.connected) return null;
     this.touch();
@@ -1005,6 +1016,7 @@ export class Room {
     this.phaseId += 1;
     this.phaseBumpPending = false;
     this.onTimeout = onTimeout;
+    this.phaseTotalMs = seconds !== null && onTimeout ? seconds * 1000 : null;
     if (seconds !== null && onTimeout) this.armTimer(seconds * 1000, onTimeout);
     this.emit();
   }
@@ -1069,6 +1081,7 @@ export class Room {
           avatar: player.avatar,
           connected: player.connected,
           hasVoted: player.hasVoted,
+          benched: this.benched.has(player.id),
         });
       } else {
         if (player.connected && player.hasSubmitted) progress.submitted += 1;
@@ -1092,6 +1105,7 @@ export class Room {
       hostConnected,
       phaseId: this.phaseId,
       phaseEndsAt: this.phaseEndsAt,
+      phaseTotalMs: this.phaseTotalMs,
       serverNow: this.wallNow(),
       controllerPlayerId: this.controllerPlayerId,
       progress,
@@ -1165,6 +1179,7 @@ export class Room {
       phase: this.phase,
       phaseId: this.phaseId,
       remainingMs,
+      phaseTotalMs: this.phaseTotalMs,
       paused: this.isPaused(),
       gameType: this.gameType,
       lastGameConfig: this.lastGameConfig,
@@ -1246,6 +1261,7 @@ export class Room {
     const callback =
       room.phase === "scoreboard" ? () => room.gameOver() : room.engine?.timeoutHandler() ?? null;
     if (TIMED_PHASES.has(room.phase) && snapshot.remainingMs !== null && callback) {
+      room.phaseTotalMs = snapshot.phaseTotalMs ?? snapshot.remainingMs;
       if (snapshot.paused) {
         room.onTimeout = callback;
         room.pausedRemainingMs = snapshot.remainingMs;
@@ -1267,6 +1283,15 @@ export class Room {
     room.beginControllerFailover();
     room.touch();
     return room;
+  }
+
+  /**
+   * After a restart, everyone may be back with nothing left to do: votes were in
+   * and the engine was only waiting out a timer that a snapshot cannot keep.
+   */
+  private noteReturn(playerId: string): void {
+    if (!this.awaitingReturn.delete(playerId) || this.awaitingReturn.size > 0) return;
+    if (!this.isPaused()) this.engine?.handlePlayerDisconnect?.();
   }
 
   /** Whoever has not come back by now counts as gone, like after any other drop. */

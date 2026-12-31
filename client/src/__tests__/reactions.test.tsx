@@ -26,6 +26,8 @@ vi.mock('../socket', () => ({
   emitAck: (...args: unknown[]) => emitAck(...args),
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: (...args: unknown[]) => playSfx(...args),
   haptic: (...args: unknown[]) => haptic(...args),
   setMuted: vi.fn(),

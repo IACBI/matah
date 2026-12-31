@@ -8,6 +8,8 @@ vi.mock('../socket', () => ({
   emitAck: (...args: unknown[]) => emitAck(...args),
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -136,7 +138,7 @@ describe('PlayerScreen bluff', () => {
     renderPlayer(
       bluffState('voting', { options: OPTIONS }, {
         players: [player('p2'), player('p3'), player('p4')],
-        audience: [{ id: ME, name: 'ME', avatar: 'fox', connected: true, hasVoted: false }],
+        audience: [{ id: ME, name: 'ME', avatar: 'fox', connected: true, hasVoted: false, benched: false }],
       }),
     );
     expect(screen.queryByRole('button', { name: /Ottawa/ })).toBeNull();
@@ -156,10 +158,10 @@ describe('PlayerScreen bluff', () => {
     ],
   };
 
-  it('celebrates finding the truth', () => {
+  it('celebrates finding the truth', async () => {
     renderPlayer(bluffState('results', { reveal }), bluffAssignment({ pickedOptionId: 'truth' }));
     expect(screen.getByRole('heading').textContent).toMatch(/found the truth/i);
-    expect(screen.getByText('+500')).not.toBeNull();
+    expect(await screen.findByText('+500')).not.toBeNull();
   });
 
   it('names whose lie fooled the player and shows the truth', () => {

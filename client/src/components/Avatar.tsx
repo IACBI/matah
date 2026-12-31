@@ -1,7 +1,7 @@
-// Animated SVG avatars — a cohesive set that replaces the old emoji avatars
-// (which render inconsistently across platforms). Each is drawn in a 40×40
-// viewBox on a soft rounded badge and bobs gently (CSS, in index.css;
-// reduced-motion aware). Identified by a stable id stored in player state.
+// SVG avatars, drawn in a 40×40 viewBox on a soft rounded badge because emoji
+// render differently on every platform. They hold still: up to eight of them
+// share a screen with text people are trying to read. Identified by a stable id
+// stored in player state.
 import { memo, type JSX } from "react";
 
 const DEFAULT_AVATAR_ID = "smiley";
@@ -12,8 +12,8 @@ const eyes = (
   <g fill="#1d150a">
     <circle cx="15.5" cy="20" r="2.2" />
     <circle cx="24.5" cy="20" r="2.2" />
-    <circle className="av-shine" cx="16.2" cy="19.2" r="0.7" fill="#fff" />
-    <circle className="av-shine" cx="25.2" cy="19.2" r="0.7" fill="#fff" />
+    <circle cx="16.2" cy="19.2" r="0.7" fill="#fff" />
+    <circle cx="25.2" cy="19.2" r="0.7" fill="#fff" />
   </g>
 );
 
@@ -149,9 +149,9 @@ export const Avatar = memo(function Avatar({
   const art = ART[id] ?? ART[DEFAULT_AVATAR_ID];
   return (
     <span className={`avatar-svg ${className}`} aria-hidden="true">
-      <svg viewBox="0 0 40 40" className="avatar-bob">
+      <svg viewBox="0 0 40 40">
         <rect width="40" height="40" rx="11" fill={art.bg} />
-        <g className="avatar-face">{art.draw()}</g>
+        <g>{art.draw()}</g>
       </svg>
     </span>
   );

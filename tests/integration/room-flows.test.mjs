@@ -130,6 +130,7 @@ test('reactions are validated and rate limited per socket', async () => {
 
   const player = room.members[0].socket;
   const seen = once(room.host, 'room:reaction');
+  room.members[1].socket.on('room:reaction', () => assert.fail('only the TV hears reactions'));
   assert.equal((await ack(player, 'reaction:send', { emoji: 'laugh' })).ok, true);
   assert.equal((await seen).emoji, 'laugh');
 
@@ -147,6 +148,16 @@ test('reactions are validated and rate limited per socket', async () => {
     burst.some((result) => !result.ok && result.error === 'rate_limited'),
     'a reaction spammer must be throttled',
   );
+});
+
+test('a socket flooding messages nobody answers is cut off', async () => {
+  const room = await createRoomWithPlayers(1);
+  const flooder = room.members[0].socket;
+  const dropped = once(flooder, 'disconnect');
+  // No callback, so the per-action limits never see these.
+  for (let index = 0; index < 400; index += 1) flooder.emit('room:leave');
+  assert.equal(await dropped, 'io server disconnect');
+  assert.equal(room.host.connected, true, 'everyone else is unaffected');
 });
 
 test('a room is reclaimed as soon as its last member leaves', async () => {

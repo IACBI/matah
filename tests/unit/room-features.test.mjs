@@ -252,6 +252,11 @@ test('the scoreboard shows the most-voted answers of the game', async () => {
     }
     h.room.next();
     state = await h.state();
+    // Closing a vote shows its outcome first; skipping that opens the next one.
+    assert.equal(state.quiplash.activeMatchup, null);
+    assert.equal(state.quiplash.matchupReveal.id, matchup.id);
+    h.room.next();
+    state = await h.state();
   }
   assert.equal(state.phase, 'results');
   const results = state.quiplash.lastResults;
@@ -495,4 +500,37 @@ test('players who never come back after a restart stop holding the phase', async
   t.mock.timers.tick(10_000);
   assert.equal(await r.phase(), 'results');
   r.dispose();
+});
+
+test('a vote that was complete before a restart closes once everyone is back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = seated(3);
+  h.room.start('quiplash', 1);
+  for (const { playerId } of h.players) {
+    for (const { matchupId } of h.room.engine.currentAssignment(playerId).prompts) {
+      h.room.submitAnswer(playerId, matchupId, `answer ${playerId}`);
+    }
+  }
+  const { activeMatchup } = (await h.state()).quiplash;
+  // Inside the minimum display time, so only a short timer stands between the
+  // last vote and the reveal, and a snapshot does not carry it.
+  for (const { playerId } of h.players) {
+    h.room.submitVote(playerId, activeMatchup.id, activeMatchup.answers[0].answerId);
+  }
+  const states = [];
+  let now = 0;
+  const restored = Room.fromSnapshot(
+    JSON.parse(JSON.stringify(h.room.toSnapshot())),
+    (state) => states.push(state),
+    () => {},
+    { restoreGraceMs: 10_000, monotonicNow: () => now },
+  );
+  h.players.forEach(({ resumeToken }, i) => restored.rejoin(resumeToken, `p${i}-back`));
+  now += 3_000;
+  t.mock.timers.tick(3_000);
+  restored.emit();
+  await Promise.resolve();
+  assert.equal(states.at(-1).quiplash.matchupReveal?.id, activeMatchup.id);
+  restored.dispose();
+  h.dispose();
 });

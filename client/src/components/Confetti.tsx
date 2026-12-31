@@ -1,81 +1,108 @@
 import { useEffect, useRef } from "react";
 
-const COLORS = ["#ff3d8b", "#7c4dff", "#28e0d0", "#ffcb45", "#43e07a"];
+const COLORS = ["#f6bd45", "#ff7a5c", "#7cc4f0", "#ff9ccb", "#faf1dd"];
+const FADE_FROM_MS = 2_800;
+const LIFETIME_MS = 4_800;
+const GRAVITY = 900;
+/** Paper, not gravel: drag sets the slow, fluttering fall. */
+const DRAG = 1.9;
 
-interface Particle {
+interface Piece {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  size: number;
+  width: number;
+  height: number;
   color: string;
-  rot: number;
-  vr: number;
+  angle: number;
+  spin: number;
+  flutter: number;
+  flutterSpeed: number;
 }
 
-/** A short, self-contained canvas confetti burst. Stops itself after ~5s. */
-export function Confetti() {
+function launch(width: number, height: number, count: number): Piece[] {
+  return Array.from({ length: count }, (_, i) => {
+    const fromLeft = i % 2 === 0;
+    // Two cannons in the lower corners, aimed at the middle of the screen.
+    const angle = (fromLeft ? -62 : -118) * (Math.PI / 180) + (Math.random() - 0.5) * 0.7;
+    const speed = height * (1.5 + Math.random() * 1.5);
+    const size = 7 + Math.random() * 7;
+    return {
+      x: fromLeft ? -10 : width + 10,
+      y: height * 0.92,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      width: size,
+      height: size * (0.45 + Math.random() * 0.4),
+      color: COLORS[i % COLORS.length],
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 7,
+      flutter: Math.random() * Math.PI * 2,
+      flutterSpeed: 5 + Math.random() * 6,
+    };
+  });
+}
+
+/** Two bursts of paper from the corners, `delay` seconds after mounting. */
+export function Confetti({ delay = 0 }: { delay?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // Only the first value matters: a later re-render must not fire it again.
+  const initialDelay = useRef(delay);
 
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return undefined;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
 
-    // Respect users who asked for reduced motion — skip the animation entirely.
-    if (
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
+    let frame = 0;
+    const fire = () => {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const pieces = launch(width, height, width < 600 ? 80 : 150);
+      const start = performance.now();
+      let last = start;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const resize = () => {
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
+      const tick = (now: number) => {
+        // Seconds, not frames, so a 144 Hz screen does not run it at double speed.
+        const dt = Math.min(0.05, (now - last) / 1_000);
+        last = now;
+        const age = now - start;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        if (age >= LIFETIME_MS) return;
+        ctx.globalAlpha =
+          age < FADE_FROM_MS ? 1 : 1 - (age - FADE_FROM_MS) / (LIFETIME_MS - FADE_FROM_MS);
+        for (const p of pieces) {
+          const drag = Math.exp(-DRAG * dt);
+          p.vx *= drag;
+          p.vy = p.vy * drag + GRAVITY * dt;
+          p.flutter += p.flutterSpeed * dt;
+          p.x += (p.vx + Math.sin(p.flutter) * 45) * dt;
+          p.y += p.vy * dt;
+          p.angle += p.spin * dt;
+          if (p.y > height + 20) continue;
+          const cos = Math.cos(p.angle);
+          const sin = Math.sin(p.angle);
+          // Squashing the height is the paper turning edge-on.
+          const turn = Math.cos(p.flutter);
+          ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin * turn, dpr * cos * turn, p.x * dpr, p.y * dpr);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.width / 2, -p.height / 2, p.width, p.height);
+        }
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
     };
-    resize();
-    window.addEventListener("resize", resize);
 
-    const count = window.innerWidth < 600 ? 90 : 160;
-    const particles: Particle[] = Array.from({ length: count }, () => ({
-      x: Math.random() * canvas.width,
-      y: -Math.random() * canvas.height * 0.5,
-      vx: (Math.random() - 0.5) * 2 * dpr,
-      vy: (Math.random() * 2 + 2) * dpr,
-      size: (Math.random() * 6 + 4) * dpr,
-      color: COLORS[Math.floor(Math.random() * COLORS.length)],
-      rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 0.2,
-    }));
-
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const elapsed = now - start;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.03 * dpr;
-        p.rot += p.vr;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = Math.max(0, 1 - elapsed / 5000);
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
-        ctx.restore();
-      }
-      if (elapsed < 5000) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-
+    const timer = window.setTimeout(fire, initialDelay.current * 1_000);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
+      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
     };
   }, []);
 

@@ -174,7 +174,7 @@ export function Flag({ code, className = "" }: { code: Language; className?: str
   const Inner = FLAGS[code] ?? FLAGS.en;
   const clipId = `flag-clip-${useId().replace(/:/g, "")}`;
   return (
-    <span className={`flag flag-anim ${className}`} aria-hidden="true">
+    <span className={`flag ${className}`} aria-hidden="true">
       <svg className="flag-wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet">
         <defs>
           <clipPath id={clipId}>

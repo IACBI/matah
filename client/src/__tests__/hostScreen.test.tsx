@@ -9,6 +9,8 @@ vi.mock('../socket', () => ({
   socket: { on: vi.fn(), off: vi.fn() },
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -66,6 +68,7 @@ describe('HostScreen', () => {
               { answerId: 'a2', text: 'Super speed, one metre at a time' },
             ],
           },
+          matchupReveal: null,
           lastResults: null,
         },
       }),
@@ -84,6 +87,7 @@ describe('HostScreen', () => {
           currentMatchupIndex: 1,
           totalMatchups: 3,
           activeMatchup: null,
+          matchupReveal: null,
           lastResults: null,
         },
       }),
@@ -103,6 +107,7 @@ describe('HostScreen', () => {
           currentMatchupIndex: 2,
           totalMatchups: 3,
           activeMatchup: null,
+          matchupReveal: null,
           lastResults: [
             {
               prompt: 'A terrible superpower',

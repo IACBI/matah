@@ -375,6 +375,7 @@ export function App() {
       audienceCount: roomState?.audience.length ?? 0,
       prompts: assignment?.prompts ?? [],
       activeMatchup: roomState?.quiplash?.activeMatchup ?? null,
+      matchupReveal: roomState?.quiplash?.matchupReveal ?? null,
       triviaQuestion: roomState?.trivia?.question ?? null,
       triviaReveal: roomState?.trivia?.reveal ?? null,
       bluff: roomState?.bluff ?? null,

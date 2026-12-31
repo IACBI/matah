@@ -78,6 +78,11 @@ async function playQuiplash() {
       await until(get, (s) => s.phase !== "answering", 70000, "leave answering");
     } else if (phase === "voting") {
       const m = get().quiplash.activeMatchup;
+      if (!m) {
+        // The last matchup's result is on screen; the next vote opens after it.
+        await until(get, (s) => s.phase !== "voting" || s.quiplash?.activeMatchup, 15000, "vote to open");
+        continue;
+      }
       const attempts = await Promise.all(ps.map((p) =>
         ack(p, "vote:submit", { matchupId: m.id, answerId: m.answers[0].answerId })
       ));

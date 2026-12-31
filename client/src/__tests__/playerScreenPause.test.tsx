@@ -8,6 +8,8 @@ vi.mock('../socket', () => ({
   emitAck: (...args: unknown[]) => emitAck(...args),
 }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -53,6 +55,18 @@ describe('PlayerScreen while the host has paused the game', () => {
   beforeEach(() => {
     emitAck.mockReset();
     sessionStorage.clear();
+  });
+
+  it('lets the stand-in resume a game whose host paused and left', async () => {
+    const user = userEvent.setup();
+    emitAck.mockResolvedValue({ ok: true });
+    const paused = answering({ pausedRemainingMs: 3_000, hostConnected: false });
+    const { rerender } = renderApp(screenFor({ ...paused, controllerPlayerId: 'p2' }, 3));
+    expect(screen.queryByRole('button', { name: /resume/i })).toBeNull();
+
+    rerender(screenFor({ ...paused, controllerPlayerId: ME }, 3));
+    await user.click(screen.getByRole('button', { name: /resume/i }));
+    expect(emitAck).toHaveBeenCalledWith('game:resume', { phaseId: 1 });
   });
 
   it('does not flag the frozen clock as running out', () => {

@@ -278,8 +278,14 @@ async function playQuiplash(host, players) {
   await audit(host, 'quiplash-voting');
   await screenshot(host, 'quiplash-voting-1366x768');
 
-  while ((await gameState(host)).phase === 'voting') {
-    const state = await gameState(host);
+  let reveals = 0;
+  for (;;) {
+    const state = await waitForState(
+      host,
+      (next) => next.phase !== 'voting' || next.activeMatchup,
+      'an open quiplash vote',
+    );
+    if (state.phase !== 'voting') break;
     const matchupId = state.activeMatchup.id;
     // There are three players and two authors per matchup. Probe each page;
     // only the non-author exposes vote buttons.
@@ -293,13 +299,17 @@ async function playQuiplash(host, players) {
       }
     }
     assert.equal(voted, true, `a voter should be available for ${matchupId}`);
-    await waitForState(
-      host,
-      (next) => next.phase !== 'voting' || next.activeMatchup?.id !== matchupId,
-      'next quiplash matchup',
-      8_000,
-    );
+    // Each vote is answered on the spot: who wrote what, and who voted for it.
+    const { matchupReveal } = await waitForState(host, (next) => next.matchupReveal, 'matchup reveal', 8_000);
+    assert.equal(matchupReveal.id, matchupId);
+    await host.locator('.vs-card.win .vs-credit').first().waitFor();
+    if (reveals === 0) {
+      await audit(host, 'quiplash-reveal');
+      await screenshot(host, 'quiplash-reveal-1366x768');
+    }
+    reveals += 1;
   }
+  assert.equal(reveals, 3, 'every matchup was revealed');
   await waitForState(host, (state) => state.phase === 'results', 'quiplash results');
   await host.getByRole('button', { name: /continue/i }).click();
   const scoreboard = await waitForState(host, (state) => state.phase === 'scoreboard', 'quiplash scoreboard');

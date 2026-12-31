@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
-  GamePhase,
   GameType,
   Language,
   RoomState,
@@ -43,10 +42,21 @@ import {
   IconSeatDown,
   IconSeatUp,
   Medal,
-  PartyIcon,
 } from "../components/icons";
+import { CountUp, MatahStamp, TimerRing } from "../components/Stage";
 import { rankOf } from "../share";
 import { playSfx } from "../sound";
+import {
+  LIE_STEP,
+  rowAt,
+  TRIVIA_REVEAL,
+  truthAt,
+  verdictAt,
+  VOTER_START,
+  VOTER_STEP,
+  winnerAt,
+} from "../timing";
+import { isSweep, useHostSounds } from "../useHostSounds";
 import { useWakeLock } from "../useWakeLock";
 
 const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
@@ -86,6 +96,7 @@ export function HostScreen({
 }: Props) {
   const { t } = useI18n();
   useWakeLock(connected);
+  useHostSounds(state, secondsLeft, connected);
   const [pending, setPending] = useState<string | null>(null);
   const [commandError, setCommandError] = useState("");
   const pendingRef = useRef(false);
@@ -114,10 +125,9 @@ export function HostScreen({
 
   const start = async (gameType: GameType, rounds: number) => {
     if (!state) return;
-    const ok = await runCommand("start", () =>
+    await runCommand("start", () =>
       emitAck<null>("game:start", { gameType, rounds, phaseId: state.phaseId })
     );
-    if (ok) playSfx("submit");
   };
   const next = async () => {
     if (!state) return;
@@ -196,22 +206,6 @@ export function HostScreen({
     else leaveGame();
   };
 
-  // Sound cues on phase transitions.
-  const prevPhase = useRef<GamePhase | null>(null);
-  const prevPlayerCount = useRef(0);
-  useEffect(() => {
-    if (!state) return;
-    if (state.players.length > prevPlayerCount.current) playSfx("join");
-    prevPlayerCount.current = state.players.length;
-
-    if (prevPhase.current !== state.phase) {
-      if (state.phase === "voting") playSfx("reveal");
-      if (state.phase === "results") playSfx("reveal");
-      if (state.phase === "scoreboard") playSfx("win");
-      prevPhase.current = state.phase;
-    }
-  }, [state]);
-
   if (!state) {
     return (
       <div className="screen host center">
@@ -219,7 +213,7 @@ export function HostScreen({
         <div className="badge warn">
           {connected ? t("preparingRoom") : t("connecting")}
         </div>
-        <button className="btn link host-leave-center" onClick={askLeave} disabled={leaving}>
+        <button className="btn link" onClick={askLeave} disabled={leaving}>
           {t("leaveRoom")}
         </button>
       </div>
@@ -269,7 +263,10 @@ export function HostScreen({
         </div>
         {state.round > 0 && state.phase !== "gameover" && (
           <div className="round-pill">
-            {t("round", { n: state.round, total: state.totalRounds })}
+            {t(state.gameType === "quiplash" ? "round" : "triviaQuestion", {
+              n: state.round,
+              total: state.totalRounds,
+            })}
           </div>
         )}
         {state.audience.length > 0 && (
@@ -278,15 +275,7 @@ export function HostScreen({
           </div>
         )}
         <div className="host-header-spacer" />
-        {secondsLeft !== null && (
-          <div
-            className={`timer ${secondsLeft <= 5 && !paused ? "danger" : ""} ${paused ? "paused" : ""}`}
-            role="timer"
-            aria-label={t("secondsLeft", { n: secondsLeft })}
-          >
-            {secondsLeft}
-          </div>
-        )}
+        {secondsLeft !== null && <TimerRing state={state} secondsLeft={secondsLeft} />}
         {canPause && (
           <button
             className="btn ghost pause-btn"
@@ -300,11 +289,11 @@ export function HostScreen({
         {(state.phase === "answering" ||
           state.phase === "voting" ||
           state.phase === "results") && (
-          <button className="btn ghost end-game-btn" onClick={() => setConfirming("end")} disabled={pending !== null}>
+          <button className="btn ghost" onClick={() => setConfirming("end")} disabled={pending !== null}>
             {t("endGame")}
           </button>
         )}
-        <button className="btn link host-leave" onClick={askLeave} disabled={leaving || pending !== null}>
+        <button className="btn link" onClick={askLeave} disabled={leaving || pending !== null}>
           {t("leaveRoom")}
         </button>
       </header>
@@ -346,7 +335,7 @@ export function HostScreen({
         <div className="host-body center" key="answering">
           <h2 className="phase-title">{t("writingAnswers")}</h2>
           <p className="hint">{t("answerHint")}</p>
-          <AnswerProgress state={state} />
+          <AnswerSlips state={state} />
         </div>
       )}
 
@@ -429,7 +418,7 @@ function JoinQr({ code }: { code: string }) {
         QRCode.toDataURL(url, {
           margin: 1,
           width: 220,
-          color: { dark: "#14110c", light: "#f8f1e2" },
+          color: { dark: "#22201a", light: "#faf1dd" },
         })
       )
       .then((dataUrl) => {
@@ -515,7 +504,7 @@ function LobbyView({
   const freeSeats = Math.max(0, MAX_PLAYERS - state.players.length);
   const ready =
     state.players.filter((p) => p.connected).length +
-    Math.min(freeSeats, state.audience.filter((a) => a.connected).length);
+    Math.min(freeSeats, state.audience.filter((a) => a.connected && !a.benched).length);
   const enough = ready >= MIN_PLAYERS;
 
   const pickMode = (g: GameType) => {
@@ -558,38 +547,44 @@ function LobbyView({
 
       <div className="lobby-setup">
         <div className="lobby-players">
-          {state.players.length === 0 && (
-            <p className="hint">{t("waitingPlayers")}</p>
-          )}
-          {state.players.map((p) => (
+          {state.players.map((p, i) => (
             <div
               key={p.id}
-              className={`lobby-player ${!p.connected ? "off" : ""}`}
+              className={`lobby-player tone-${i % 4} ${!p.connected ? "off" : ""}`}
             >
-              <Avatar id={p.avatar} className="lobby-avatar" /> {p.name}
+              <Avatar id={p.avatar} className="lobby-avatar" />
+              <span className="lobby-name">{p.name}</span>
               {state.gamesPlayed > 0 && (
                 <span className="lobby-session">{p.sessionScore}</span>
               )}
-              <button
-                className="kick-btn"
-                onClick={() => onSeat(p.id, true)}
-                disabled={pending}
-                aria-label={t("moveToAudience", { name: p.name })}
-                title={t("moveToAudience", { name: p.name })}
-              >
-                <IconSeatDown />
-              </button>
-              <button
-                className="kick-btn"
-                onClick={() => onKick(p.id)}
-                disabled={pending}
-                aria-label={t("kickAria", { name: p.name })}
-                title={t("kickAria", { name: p.name })}
-              >
-                <IconClose />
-              </button>
+              <span className="lobby-player-tools">
+                <button
+                  className="kick-btn"
+                  onClick={() => onSeat(p.id, true)}
+                  disabled={pending}
+                  aria-label={t("moveToAudience", { name: p.name })}
+                  title={t("moveToAudience", { name: p.name })}
+                >
+                  <IconSeatDown />
+                </button>
+                <button
+                  className="kick-btn"
+                  onClick={() => onKick(p.id)}
+                  disabled={pending}
+                  aria-label={t("kickAria", { name: p.name })}
+                  title={t("kickAria", { name: p.name })}
+                >
+                  <IconClose />
+                </button>
+              </span>
             </div>
           ))}
+          {Array.from({ length: freeSeats }, (_, i) => (
+            <span key={`seat-${i}`} className="lobby-seat" aria-hidden="true" />
+          ))}
+          {state.players.length === 0 && (
+            <p className="hint lobby-waiting">{t("waitingPlayers")}</p>
+          )}
         </div>
 
         {state.audience.length > 0 && (
@@ -617,6 +612,7 @@ function LobbyView({
 
         <div className="game-picker">
           <GameCard
+            mode="quiplash"
             active={selected === "quiplash"}
             icon={<QuiplashIcon />}
             title={t("gameQuiplash")}
@@ -624,6 +620,7 @@ function LobbyView({
             onClick={() => pickMode("quiplash")}
           />
           <GameCard
+            mode="trivia"
             active={selected === "trivia"}
             icon={<TriviaIcon />}
             title={t("gameTrivia")}
@@ -631,6 +628,7 @@ function LobbyView({
             onClick={() => pickMode("trivia")}
           />
           <GameCard
+            mode="bluff"
             active={selected === "bluff"}
             icon={<BluffIcon />}
             title={t("gameBluff")}
@@ -639,56 +637,57 @@ function LobbyView({
           />
         </div>
 
-        {selected === "quiplash" ? (
-          <CustomPromptsPanel
-            count={state.customPromptCount}
-            pending={pending}
-            text={drafts.prompts}
-            onText={(prompts) => onDrafts({ ...drafts, prompts })}
-            onSave={onCustomPrompts}
-          />
-        ) : (
-          <CustomQuestionsPanel
-            count={state.customQuestionCount}
-            pending={pending}
-            text={drafts.questions}
-            onText={(questions) => onDrafts({ ...drafts, questions })}
-            onSave={onCustomQuestions}
-          />
-        )}
+        <div className="lobby-options">
+          <div className="length-picker" role="group" aria-label={t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}>
+            <span className="length-label">
+              {t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}
+            </span>
+            <button
+              className="length-step"
+              onClick={() => setLength((n) => Math.max(bounds.min, n - 1))}
+              disabled={clampedLength <= bounds.min}
+              aria-label={t("stepRoundsDown")}
+            >
+              −
+            </button>
+            <span className="length-value">{clampedLength}</span>
+            <button
+              className="length-step"
+              onClick={() => setLength((n) => Math.min(bounds.max, n + 1))}
+              disabled={clampedLength >= bounds.max}
+              aria-label={t("stepRoundsUp")}
+            >
+              +
+            </button>
+          </div>
+          {selected === "quiplash" ? (
+            <CustomPromptsPanel
+              count={state.customPromptCount}
+              pending={pending}
+              text={drafts.prompts}
+              onText={(prompts) => onDrafts({ ...drafts, prompts })}
+              onSave={onCustomPrompts}
+            />
+          ) : (
+            <CustomQuestionsPanel
+              count={state.customQuestionCount}
+              pending={pending}
+              text={drafts.questions}
+              onText={(questions) => onDrafts({ ...drafts, questions })}
+              onSave={onCustomQuestions}
+            />
+          )}
+        </div>
 
-        <div className="length-picker" role="group" aria-label={t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}>
-          <span className="length-label">
-            {t(selected === "quiplash" ? "roundsLabel" : "questionsLabel")}
-          </span>
-          <button
-            className="length-step"
-            onClick={() => setLength((n) => Math.max(bounds.min, n - 1))}
-            disabled={clampedLength <= bounds.min}
-            aria-label={t("stepRoundsDown")}
-          >
-            −
-          </button>
-          <span className="length-value">{clampedLength}</span>
-          <button
-            className="length-step"
-            onClick={() => setLength((n) => Math.min(bounds.max, n + 1))}
-            disabled={clampedLength >= bounds.max}
-            aria-label={t("stepRoundsUp")}
-          >
-            +
-          </button>
-      </div>
-
-      <button
-        className="btn primary big"
-        onClick={() => onStart(selected, clampedLength)}
-        disabled={!enough || pending}
-      >
-        {enough
-          ? t("startGame", { n: ready })
-          : t("needPlayers", { min: MIN_PLAYERS })}
-      </button>
+        <button
+          className="btn primary big start-btn"
+          onClick={() => onStart(selected, clampedLength)}
+          disabled={!enough || pending}
+        >
+          {enough
+            ? t("startGame", { n: ready })
+            : t("needPlayers", { min: MIN_PLAYERS })}
+        </button>
       </div>
     </div>
   );
@@ -743,7 +742,7 @@ function PackEditor({
     <div className="custom-prompts">
       <button
         type="button"
-        className="btn link custom-prompts-toggle"
+        className="btn ghost"
         aria-expanded={open}
         aria-controls={`${idBase}-body`}
         onClick={() => setOpen((value) => !value)}
@@ -895,12 +894,14 @@ function CustomQuestionsPanel({
 }
 
 function GameCard({
+  mode,
   active,
   icon,
   title,
   desc,
   onClick,
 }: {
+  mode: GameType;
   active: boolean;
   icon: ReactNode;
   title: string;
@@ -909,7 +910,7 @@ function GameCard({
 }) {
   return (
     <button
-      className={`game-card ${active ? "active" : ""}`}
+      className={`game-card mode-${mode} ${active ? "active" : ""}`}
       onClick={onClick}
       aria-pressed={active}
     >
@@ -921,55 +922,129 @@ function GameCard({
 }
 
 function QuiplashVoteView({ state }: { state: RoomState }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const view = state.quiplash;
-  const m = view?.activeMatchup;
-  if (!m) {
+  const reveal = view?.matchupReveal ?? null;
+  const matchup = reveal ?? view?.activeMatchup ?? null;
+  if (!view || !matchup) {
     // Between matchups the server has no active pair; the room used to stare
     // at a blank screen here.
     return (
       <div className="host-body center">
         <h2 className="phase-title">{t("nextMatchup")}</h2>
-        <div className="pulse-dot" />
       </div>
     );
   }
+  const totalVotes = reveal?.answers.reduce((sum, answer) => sum + answer.votes, 0) ?? 0;
+  const topVotes = Math.max(0, ...(reveal?.answers.map((answer) => answer.votes) ?? []));
+  const verdict = verdictAt(totalVotes);
+  let votersBefore = 0;
+
+  // Same key and same cards in both stages, so the reveal happens on the cards
+  // people voted for instead of on a new screen.
   return (
-    <div className="host-body center" key={m.id}>
-      <div className="vs-badge">
+    <div className="host-body center" key={matchup.id}>
+      <p className="vs-badge">
         {t("matchup", {
           n: view.currentMatchupIndex + 1,
           total: view.totalMatchups,
         })}
+      </p>
+      <h2 className="prompt-big">{matchup.prompt}</h2>
+      <div className={`vs-grid ${reveal ? "revealed" : ""}`}>
+        {matchup.answers.map((answer, i) => {
+          const outcome = reveal?.answers[i];
+          const wins = !!outcome && outcome.votes > 0 && outcome.votes === topVotes;
+          const firstVoter = votersBefore;
+          votersBefore += outcome?.voters.length ?? 0;
+          return (
+            <div
+              key={i}
+              className={`vs-card c${i} ${outcome ? (wins ? "win" : "lose") : ""}`}
+              style={outcome ? { animationDelay: `${verdict}s` } : undefined}
+            >
+              <span>{answer.text}</span>
+              {outcome && (
+                <span className="vs-outcome">
+                  <span
+                    className="vs-voters"
+                    {...(outcome.voters.length > 0 && {
+                      role: "img",
+                      "aria-label": t("votedBy", {
+                        names: outcome.voters.map((voter) => voter.name).join(", "),
+                      }),
+                    })}
+                  >
+                    {outcome.voters.map((voter, n) => (
+                      <span
+                        key={n}
+                        className="vs-voter"
+                        style={{ animationDelay: `${VOTER_START + Math.min(firstVoter + n, 12) * VOTER_STEP}s` }}
+                      >
+                        <Avatar id={voter.avatar} />
+                      </span>
+                    ))}
+                  </span>
+                  <span className="vs-credit" style={{ animationDelay: `${verdict}s` }}>
+                    <b>{outcome.playerName}</b>
+                    <span>{voteLabel(t, lang, outcome.votes)}</span>
+                    <b className="vs-points">+{outcome.pointsAwarded}</b>
+                  </span>
+                </span>
+              )}
+              {reveal && wins && isSweep(reveal) && <MatahStamp delay={verdict} />}
+            </div>
+          );
+        })}
       </div>
-      <h2 className="prompt-big">{m.prompt}</h2>
-      <p className="hint">{t("voteOnPhone")}</p>
-      <div className="vs-grid">
-        {m.answers.map((a, i) => (
-          <div key={a.answerId} className={`vs-card c${i} pop-in`}>
-            <span className="vs-text">{a.text}</span>
-          </div>
-        ))}
+      {/* Kept in the layout once the vote closes, so the cards hold still. */}
+      <div className="vs-foot">
+        {reveal && (
+          <p className="sr-only" role="status">
+            {reveal.answers
+              .map((a) => `${a.playerName}: ${a.text}, ${voteLabel(t, lang, a.votes)}`)
+              .join(". ")}
+          </p>
+        )}
+        {!reveal && (
+          <>
+            <VoteProgress state={state} authorCount={matchup.answers.length} />
+            <p className="hint">{t("voteOnPhone")}</p>
+          </>
+        )}
       </div>
-      <VoteProgress state={state} authorCount={m.answers.length} />
     </div>
   );
 }
 
+function voteLabel(t: ReturnType<typeof useI18n>["t"], lang: Language, votes: number): string {
+  const one = new Intl.PluralRules(lang).select(votes) === "one";
+  return t(one ? "voteUnitOne" : "voteUnit", { n: votes });
+}
+
 /**
- * Quiplash answering progress as a count. Naming who has answered would say
- * whose displayed answer is the canned safety quip once voting opens, so the
- * server sends the total rather than per-player flags.
+ * Quiplash answering progress: a blank slip per player that is filled in as
+ * answers land. The slips stand for a count, not for people. Naming who has
+ * answered would say whose displayed answer is the canned safety quip once
+ * voting opens, so the server sends the total rather than per-player flags.
  */
-function AnswerProgress({ state }: { state: RoomState }) {
+function AnswerSlips({ state }: { state: RoomState }) {
   const { t } = useI18n();
   const total = state.players.filter((p) => p.connected).length;
   if (total === 0) return null;
   const answered = Math.min(state.progress.submitted, total);
   return (
-    <div className="vote-progress" role="status" aria-live="polite">
-      <div className="vote-progress-bar">
-        <span style={{ width: `${(answered / total) * 100}%` }} />
+    <div className="answer-slips" role="status" aria-live="polite">
+      <div className="slip-row" aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => (
+          <span key={i} className={`slip ${i < answered ? "filled" : ""}`}>
+            <span className="slip-card">
+              <i />
+              <i />
+              <i />
+            </span>
+          </span>
+        ))}
       </div>
       <span className="vote-progress-label">
         {t("answerProgress", { n: answered, total })}
@@ -1003,7 +1078,7 @@ function VoteProgress({
   return (
     <div className="vote-progress" role="status" aria-live="polite">
       <div className="vote-progress-bar">
-        <span style={{ width: `${(voted / eligible) * 100}%` }} />
+        <span style={{ transform: `scaleX(${voted / eligible})` }} />
       </div>
       <span className="vote-progress-label">
         {t("votingProgress", { n: voted, total: eligible })}
@@ -1023,12 +1098,12 @@ function QuiplashResultsView({
 }) {
   const { t, lang } = useI18n();
   return (
-    <div className="host-body" key="qresults">
-      <h2 className="phase-title center">
+    <div className="host-body results-body" key="qresults">
+      <h2 className="phase-title">
         {t("roundResults", { n: state.round })}
       </h2>
       {state.round > 1 && (
-        <p className="round-multiplier center">
+        <p className="round-multiplier">
           {t("roundMultiplier", { n: state.round })}
         </p>
       )}
@@ -1039,7 +1114,7 @@ function QuiplashResultsView({
           return (
             <div
               key={i}
-              className="result-row pop-in"
+              className="pop-in"
               // Reveal one row at a time: the whole board landing at once gave
               // the room nothing to react to.
               style={{ animationDelay: `${i * 0.12}s` }}
@@ -1060,12 +1135,7 @@ function QuiplashResultsView({
                     />
                     <span className="ra-meta">
                       {a.playerName} ·{" "}
-                      {t(
-                        new Intl.PluralRules(lang).select(a.votes) === "one"
-                          ? "voteUnitOne"
-                          : "voteUnit",
-                        { n: a.votes }
-                      )}{" "}
+                      {voteLabel(t, lang, a.votes)}{" "}
                       · +
                       {a.pointsAwarded}
                       {a.submitBonus > 0 && (
@@ -1084,11 +1154,9 @@ function QuiplashResultsView({
           );
         })}
       </div>
-      <div className="center">
-        <button className="btn ghost" onClick={onNext} disabled={pending}>
-          {t("continueBtn")}
-        </button>
-      </div>
+      <button className="btn ghost" onClick={onNext} disabled={pending}>
+        {t("continueBtn")}
+      </button>
     </div>
   );
 }
@@ -1099,16 +1167,10 @@ function TriviaQuestionView({ state }: { state: RoomState }) {
   if (!q) return null;
   return (
     <div className="host-body center" key={q.id}>
-      <div className="vs-badge">
-        {t("triviaQuestion", {
-          n: (state.trivia?.questionIndex ?? 0) + 1,
-          total: state.trivia?.totalQuestions ?? 0,
-        })}
-      </div>
       <h2 className="prompt-big">{q.text}</h2>
       <div className="trivia-options host">
         {q.options.map((opt, i) => (
-          <div key={i} className={`trivia-opt o${i} pop-in`}>
+          <div key={i} className={`trivia-opt o${i} deal-in`} style={{ animationDelay: `${i * 0.08}s` }}>
             <span className="opt-letter">{OPTION_LETTERS[i]}</span>
             <span className="opt-text">{opt}</span>
           </div>
@@ -1127,7 +1189,10 @@ function TriviaResultsView({ state }: { state: RoomState }) {
   if (!q || !reveal) return null;
   return (
     <div className="host-body center" key={`r-${q.id}`}>
-      <h2 className="phase-title">{t("triviaCorrect")}</h2>
+      <h2 className="prompt-big">{q.text}</h2>
+      <p className="sr-only" role="status">
+        {t("triviaCorrect")}: {q.options[reveal.correctIndex]}
+      </p>
       <div className="trivia-options host">
         {q.options.map((opt, i) => (
           <div
@@ -1135,6 +1200,7 @@ function TriviaResultsView({ state }: { state: RoomState }) {
             className={`trivia-opt o${i} ${
               i === reveal.correctIndex ? "correct" : "dim"
             }`}
+            style={{ animationDelay: `${TRIVIA_REVEAL}s` }}
           >
             <span className="opt-letter">{OPTION_LETTERS[i]}</span>
             <span className="opt-text">{opt}</span>
@@ -1145,8 +1211,12 @@ function TriviaResultsView({ state }: { state: RoomState }) {
       <div className="round-points">
         {reveal.pointsThisRound
           .filter((p) => p.points > 0)
-          .map((p) => (
-            <span key={p.playerId} className="chip done">
+          .map((p, i) => (
+            <span
+              key={p.playerId}
+              className="chip done pop-in"
+              style={{ animationDelay: `${TRIVIA_REVEAL + 0.3 + i * 0.08}s` }}
+            >
               {p.playerName} +{p.points}
             </span>
           ))}
@@ -1162,9 +1232,6 @@ function BluffWritingView({ state }: { state: RoomState }) {
   if (!view || !q) return null;
   return (
     <div className="host-body center" key={`bw-${q.id}`}>
-      <div className="vs-badge">
-        {t("triviaQuestion", { n: view.questionIndex + 1, total: view.totalQuestions })}
-      </div>
       <h2 className="prompt-big">{q.text}</h2>
       <p className="hint">{t("bluffWriteHint")}</p>
       <PlayerChips state={state} flag="hasSubmitted" />
@@ -1183,7 +1250,7 @@ function BluffPickView({ state }: { state: RoomState }) {
       <p className="hint">{t("bluffPickHint")}</p>
       <div className="bluff-options host">
         {view.options.map((option, i) => (
-          <div key={option.optionId} className="bluff-option pop-in" style={{ animationDelay: `${i * 0.06}s` }}>
+          <div key={option.optionId} className="bluff-option deal-in" style={{ animationDelay: `${i * 0.06}s` }}>
             <span className="opt-letter">{OPTION_LETTERS[i]}</span>
             <span className="opt-text">{option.text}</span>
           </div>
@@ -1202,6 +1269,7 @@ function BluffRevealView({ state }: { state: RoomState }) {
   if (!view || !q || !reveal) return null;
   // Lies first, the truth last: the room gets to groan before it cheers.
   const ordered = [...reveal.options].sort((a, b) => Number(a.isTruth) - Number(b.isTruth));
+  const truthDelay = truthAt(ordered.filter((option) => !option.isTruth).length);
   return (
     <div className="host-body center" key={`br-${q.id}`}>
       <h2 className="prompt-big">{q.text}</h2>
@@ -1209,8 +1277,8 @@ function BluffRevealView({ state }: { state: RoomState }) {
         {ordered.map((option, i) => (
           <div
             key={option.optionId}
-            className={`bluff-option reveal pop-in ${option.isTruth ? "truth" : "lie"}`}
-            style={{ animationDelay: `${i * 0.25}s` }}
+            className={`bluff-option reveal flip-in ${option.isTruth ? "truth" : "lie"}`}
+            style={{ animationDelay: `${option.isTruth ? truthDelay : i * LIE_STEP}s` }}
           >
             <span className="opt-text">{option.text}</span>
             <span className="bluff-credit">
@@ -1230,8 +1298,12 @@ function BluffRevealView({ state }: { state: RoomState }) {
       <div className="round-points">
         {reveal.pointsThisRound
           .filter((p) => p.points > 0)
-          .map((p) => (
-            <span key={p.playerId} className="chip done">
+          .map((p, i) => (
+            <span
+              key={p.playerId}
+              className="chip done pop-in"
+              style={{ animationDelay: `${truthDelay + 0.4 + i * 0.08}s` }}
+            >
               {p.playerName} +{p.points}
             </span>
           ))}
@@ -1261,30 +1333,37 @@ function ScoreboardView({
     [state.players]
   );
   return (
-    <div className="host-body center" key="scoreboard">
-      <Confetti />
-      <h2 className="phase-title bounce-in">
-        <PartyIcon /> {t("gameOver")}
-      </h2>
-      <div className="scoreboard">
-        {ranked.map((p, i) => {
-          const rank = rankOf(ranked, p.score);
-          return (
-            <div
-              key={p.id}
-              className={`score-row rank-${rank} pop-in`}
-              style={{ animationDelay: `${i * 0.12}s` }}
-            >
-              <span className="score-rank">
-                {rank < 3 ? <Medal rank={rank} /> : `${rank + 1}.`}
-              </span>
-              <span className="score-name">
-                <Avatar id={p.avatar} /> {p.name}
-              </span>
-              <span className="score-pts">{p.score}</span>
-            </div>
-          );
-        })}
+    <div className="host-body scoreboard-body" key="scoreboard">
+      {(ranked[0]?.score ?? 0) > 0 && <Confetti delay={winnerAt(ranked.length)} />}
+      <h2 className="phase-title">{t("gameOver")}</h2>
+      <div className="scoreboard-main">
+        <div className="scoreboard">
+          {ranked.map((p, i) => {
+            const rank = rankOf(ranked, p.score);
+            const delay = rowAt(i, rank, ranked.length);
+            return (
+              <div
+                key={p.id}
+                className={`score-row rank-${rank} ${rank === 0 ? "slam-in" : "deal-in"}`}
+                style={{ animationDelay: `${delay}s` }}
+              >
+                <span className="score-rank">
+                  {rank < 3 ? <Medal rank={rank} /> : `${rank + 1}.`}
+                </span>
+                <span className="score-name">
+                  <Avatar id={p.avatar} /> {p.name}
+                </span>
+                <span className="score-pts">
+                  <CountUp value={p.score} delay={delay} />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="scoreboard-extras">
+          <Highlights highlights={state.highlights} />
+          <SessionStandings players={state.players} gamesPlayed={state.gamesPlayed} />
+        </div>
       </div>
       <div className="scoreboard-actions">
         <button
@@ -1302,8 +1381,6 @@ function ScoreboardView({
           {t("leaveRoom")}
         </button>
       </div>
-      <Highlights highlights={state.highlights} />
-      <SessionStandings players={state.players} gamesPlayed={state.gamesPlayed} />
     </div>
   );
 }

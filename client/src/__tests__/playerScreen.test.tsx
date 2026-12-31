@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const emitAck = vi.fn();
 vi.mock('../socket', () => ({ emitAck: (...args: unknown[]) => emitAck(...args) }));
 vi.mock('../sound', () => ({
+  setMusic: vi.fn(),
+  cancelPendingSfx: vi.fn(),
   playSfx: vi.fn(),
   haptic: vi.fn(),
   setMuted: vi.fn(),
@@ -34,6 +36,7 @@ function votingState(me: ReturnType<typeof player>) {
       currentMatchupIndex: 0,
       totalMatchups: 3,
       activeMatchup: MATCHUP,
+      matchupReveal: null,
       lastResults: null,
     },
   });
@@ -91,12 +94,13 @@ describe('PlayerScreen voting', () => {
           gameType: 'quiplash',
           players: [player('p1'), player('p2'), player('p3')],
           audience: [
-            { id: me.id, name: me.name, avatar: me.avatar, connected: true, hasVoted: true },
+            { id: me.id, name: me.name, avatar: me.avatar, connected: true, hasVoted: true, benched: false },
           ],
           quiplash: {
             currentMatchupIndex: 0,
             totalMatchups: 3,
             activeMatchup: MATCHUP,
+            matchupReveal: null,
             lastResults: null,
           },
         })}
@@ -139,6 +143,7 @@ describe('PlayerScreen voting', () => {
             currentMatchupIndex: 0,
             totalMatchups: 3,
             activeMatchup: null,
+            matchupReveal: null,
             lastResults: null,
           },
         })}

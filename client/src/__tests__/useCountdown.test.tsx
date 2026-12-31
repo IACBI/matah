@@ -16,6 +16,7 @@ function state(overrides: Partial<RoomState> = {}): RoomState {
     audience: [],
     hostConnected: true,
     phaseId: 1,
+    phaseTotalMs: null,
     phaseEndsAt: 15_000,
     serverNow: 10_000,
     controllerPlayerId: null,
@@ -46,6 +47,19 @@ describe('useCountdown', () => {
 
     act(() => vi.advanceTimersByTime(3_000));
     expect(result.current).toBe(0);
+  });
+
+  it('never shows the last phase\'s final second on the first render of the next', () => {
+    const seen: (number | null)[] = [];
+    const { rerender } = renderHook(
+      (current: RoomState) => { seen.push(useCountdown(current)); },
+      { initialProps: state() },
+    );
+    act(() => vi.advanceTimersByTime(4_500));
+    expect(seen.at(-1)).toBe(1);
+    seen.length = 0;
+    rerender(state({ phaseId: 2, phaseEndsAt: 34_500, serverNow: 14_500 }));
+    expect(new Set(seen)).toEqual(new Set([20]));
   });
 
   it('holds the frozen time while the game is paused', () => {

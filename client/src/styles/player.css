@@ -1,0 +1,284 @@
+.screen.player {
+  --edge: 0.875rem;
+}
+
+/* ---------- Header: who you are, how you stand, how long is left ---------- */
+.player-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+}
+.player-leave {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--round-control);
+  background: var(--felt-sunken);
+  color: var(--ink);
+  font-size: 1.375rem;
+  cursor: pointer;
+}
+[dir="rtl"] .player-leave .ui-icon {
+  transform: scaleX(-1); /* the back arrow points the other way in RTL */
+}
+.player-name {
+  flex: 1 1 0;
+  min-width: 0;
+  /* The sound and language buttons float over the end of this row. */
+  margin-inline-end: 8.25rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-stats {
+  flex: 1 0 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding-bottom: 0.65rem;
+}
+/* The rule under the header, until a clock starts and drains it. */
+.player-stats::after,
+.player-timebar {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: var(--felt-sunken);
+  overflow: hidden;
+}
+.player-timebar {
+  z-index: 1;
+}
+.player-timebar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transform-origin: left;
+  transition: transform 1s linear, background-color 0.3s ease;
+}
+.player-timebar.danger span {
+  background: var(--danger);
+}
+.player-timebar.paused span {
+  background: var(--muted);
+}
+.player-score {
+  font-weight: 700;
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+.streak {
+  color: #2a0e07;
+  background: var(--coral);
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  animation: pop-in 0.3s var(--overshoot);
+}
+.player-timer {
+  margin-inline-start: auto;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 1.375rem;
+}
+.player-timer .ui-icon {
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+.player-timer.danger {
+  color: var(--danger);
+}
+.player-timer.paused {
+  color: var(--muted);
+}
+
+/* ---------- Body ---------- */
+.player-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+.player-body h1:not(.answer-prompt) {
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.centered,
+.answer-title {
+  text-align: center;
+}
+.waiting-avatar.avatar-svg {
+  width: 6rem;
+  height: 6rem;
+  margin-bottom: 0.5rem;
+  animation: slam-in 0.42s var(--overshoot);
+}
+.waiting-dots {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.waiting-dots i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: waiting-dot 1.8s ease-in-out infinite;
+}
+.waiting-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.waiting-dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.answer-prompt {
+  font-family: var(--font-display);
+  font-size: 1.4375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.answer-block {
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: var(--round-card);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  box-shadow: var(--drop-1);
+}
+.answer-input {
+  min-height: 5.5rem;
+  resize: none;
+}
+/* You are writing on the slip itself. */
+.answer-block .answer-input {
+  color: var(--paper-ink);
+  background: #fffaf0;
+  border-color: #b7a988;
+}
+.answer-block .answer-input::placeholder {
+  color: var(--paper-muted);
+}
+.answer-block .answer-input:focus {
+  border-color: var(--paper-ink);
+}
+.answer-block .badge.ok {
+  color: var(--ok-deep);
+  background: none;
+  align-self: flex-start;
+}
+input.answer-input {
+  min-height: 3.5rem;
+}
+
+.vote-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.vote-btn {
+  min-height: 7rem;
+  font-family: var(--font-display);
+  font-size: 1.4375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--paper-ink);
+  background: var(--paper);
+  border: 0;
+  border-radius: var(--round-card);
+  padding: 1.25rem 1.1rem 1.5rem;
+  cursor: pointer;
+  box-shadow: inset 0 -0.45rem 0 var(--suit), var(--drop-1);
+  transition: transform 0.12s ease-out, opacity 0.2s ease;
+}
+.vote-btn.c0 {
+  --suit: var(--coral);
+}
+.vote-btn.c1 {
+  --suit: var(--sky);
+}
+.vote-btn:active,
+button.trivia-opt:active,
+button.bluff-option:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.vote-btn.chosen {
+  outline: 0.25rem solid var(--gold);
+  outline-offset: 0.2rem;
+}
+.vote-btn.dimmed {
+  opacity: 0.5;
+}
+button.trivia-opt,
+button.bluff-option {
+  min-height: 4rem;
+  cursor: pointer;
+  transition: transform 0.12s ease-out;
+}
+.bluff-option.own {
+  color: var(--ink-dim);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  cursor: not-allowed;
+}
+.bluff-option.own .opt-letter {
+  color: var(--ink-dim);
+  background: var(--felt-sunken);
+}
+
+/* ---------- Your result ---------- */
+.big-score {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 5rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--gold);
+  line-height: 1;
+  direction: ltr; /* or Arabic moves the plus sign behind the number */
+  unicode-bidi: isolate;
+}
+.verdict-emoji {
+  font-size: 5.5rem;
+  line-height: 1;
+}
+.my-medal {
+  font-size: 5rem;
+}
+.result-right h1 {
+  color: var(--ok);
+}
+.result-wrong h1 {
+  color: var(--coral);
+}
+.session-total {
+  color: var(--ink);
+}
